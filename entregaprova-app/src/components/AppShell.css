@@ -1,0 +1,28 @@
+.sidebar{padding:23px 14px;background:#fff;border-right-color:#e2e9f1}
+.sidebar .brand{padding:0 5px 28px}
+.sidebar .brand-logo{width:190px;height:48px;object-fit:contain;object-position:left center}
+.sidebar .nav-label{padding:0 11px 10px;color:#8797aa;font-size:10px;letter-spacing:.9px}
+.sidebar nav{display:grid;gap:5px}
+.sidebar button.nav-item{width:100%;min-height:45px;padding:0 11px;border:0;border-radius:9px;background:transparent;color:#52677f;font:inherit;font-size:13px;font-weight:500;text-align:left;transition:background .16s ease,color .16s ease}
+.sidebar button.nav-item:hover{background:#f4f8fc;color:#075dba}
+.sidebar button.nav-item.active{background:#eaf3ff;color:#075dba;font-weight:600}
+.sidebar .nav-icon{display:grid;flex:none;width:25px;height:25px;place-items:center;color:#738aa2}
+.sidebar button.nav-item.active .nav-icon{color:#075dba}
+.sidebar .nav-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.main{padding:0 34px 25px}
+.topbar{position:sticky;z-index:4;top:0;min-height:72px;background:#f4f7fbeF;backdrop-filter:blur(10px)}
+.breadcrumb{color:#445a72;font-size:13px;font-weight:500}
+.breadcrumb span{margin:0 8px;color:#a2afbd}
+.top-actions{gap:15px}
+.top-user{display:flex;align-items:center;gap:9px;min-width:0}
+.top-avatar{display:grid;width:34px;height:34px;place-items:center;border:1px solid #c8d9eb;border-radius:50%;background:#eaf3ff;color:#174a7b;font-size:13px;font-weight:700}
+.top-user-copy{display:grid;min-width:0;gap:1px}
+.top-user-copy strong{max-width:150px;overflow:hidden;color:#344c66;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.top-user-copy small{color:#718196;font-size:10px}
+.top-logout{display:flex;align-items:center;gap:7px;min-height:36px;padding:0 10px;border:1px solid #dce5ef;border-radius:8px;background:#fff;color:#53677f;font-size:12px;font-weight:500}
+.top-logout:hover{border-color:#b5c9df;background:#f9fbfd;color:#153c66}
+.top-logout svg{color:#6c8097}
+@media(max-width:850px){.sidebar{width:70px;padding:20px 9px}.sidebar .brand{padding:0 4px 28px}.sidebar .brand-logo{width:42px;height:42px;object-fit:cover;object-position:left center}.sidebar .nav-label{display:none}.sidebar nav{gap:6px}.sidebar button.nav-item{justify-content:center;min-height:44px;padding:8px 6px;font-size:0}.sidebar .nav-icon{width:28px;height:28px}.sidebar .nav-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}.main{margin-left:70px;padding:0 21px 22px}}
+@media(max-width:700px){.sidebar{position:sticky;z-index:6;inset:auto;top:0;display:block;width:100%;height:auto;overflow-x:auto;padding:7px 10px;border-right:0;border-bottom:1px solid #e1e8f0}.sidebar .brand,.sidebar .nav-label{display:none}.sidebar nav{display:flex;justify-content:flex-start;gap:6px;width:max-content;min-width:100%}.sidebar button.nav-item{display:flex;flex:0 0 auto;flex-direction:column;justify-content:center;gap:3px;min-width:77px;min-height:58px;padding:5px 8px;border-radius:8px;font-size:10px;text-align:center}.sidebar .nav-icon{width:23px;height:23px}.sidebar .nav-text{position:static;width:auto;height:auto;overflow:visible;clip:auto;font-size:9px;text-overflow:initial;white-space:nowrap}.main{margin:0;padding:0 17px 24px}.topbar{position:relative;min-height:61px;height:auto;margin-bottom:20px}.mobile-brand{display:block}.top-actions{gap:9px}.top-user{gap:0}.top-user-copy{display:none}.top-logout{min-height:34px;padding:0 9px}.top-logout span{display:none}.top-logout svg{width:18px;height:18px}}
+@media(max-width:420px){.main{padding-right:12px;padding-left:12px}.topbar{margin-bottom:16px}.top-actions{gap:7px}.api-status-text{display:none}.overview-welcome{padding:19px}.overview-welcome-action{width:100%;justify-content:space-between}}
+@media(prefers-reduced-motion:reduce){.sidebar button.nav-item,.top-logout{transition:none}}
