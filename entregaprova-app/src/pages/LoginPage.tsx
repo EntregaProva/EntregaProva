@@ -7,7 +7,7 @@ import { useAuth } from "../auth/useAuth.ts";
 import Icon from "../components/Icon.tsx";
 import { auth, firebaseConfigError } from "../firebase.ts";
 import "./LoginPage.css";
-import "./LandingEnhancements.css";
+import "./LandingEnhacements.css";
 
 function mensagemDeLogin(erro: unknown): string {
   if (erro instanceof FirebaseError) {
