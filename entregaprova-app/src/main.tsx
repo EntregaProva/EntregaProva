@@ -3,6 +3,9 @@ import { createRoot } from "react-dom/client";
 import "./index.css";
 import "./style.css";
 import App from "./App.tsx";
+import { syncPwaDisplayMode } from "./pwaDisplay.ts";
+
+syncPwaDisplayMode();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -33,7 +33,7 @@ export default function DeliveriesTable({ deliveries }: { deliveries: Delivery[]
           />
         </div>
       </div>
-      <div className="table-wrap">
+      <div className="table-wrap" role="region" aria-label="Tabela de entregas com rolagem horizontal" tabIndex={0}>
         <table>
           <thead>
             <tr>

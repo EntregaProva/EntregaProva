@@ -11,19 +11,14 @@ import LoginPage from "./pages/LoginPage.tsx";
 import OverviewPage from "./pages/OverviewPage.tsx";
 import RegisterUserPage from "./pages/RegisterUserPage.tsx";
 import ReviewPage from "./pages/ReviewPage.tsx";
-import type { View } from "./views.ts";
+import { VIEWS_BY_ROLE, type View } from "./views.ts";
 import "./components/AppShell.css";
-
-const VIEWS_BY_ROLE: Record<"admin" | "operator" | "driver", View[]> = {
-  admin: ["visao", "entregas", "importar", "capturar", "conferir", "usuarios"],
-  operator: ["visao", "entregas", "importar", "conferir"],
-  driver: ["visao", "entregas", "capturar"],
-};
+import "./components/InstalledApp.css";
 
 function Shell() {
   const { user, role, authIssue, loading, signOut } = useAuth();
   const [view, setView] = useState<View>("visao");
-  const allowedViews = useMemo(() => role ? VIEWS_BY_ROLE[role] : [], [role]);
+  const allowedViews = useMemo<readonly View[]>(() => role ? VIEWS_BY_ROLE[role] : [], [role]);
 
   useEffect(() => {
     if (allowedViews.length && !allowedViews.includes(view)) setView(allowedViews[0]);

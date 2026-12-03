@@ -58,6 +58,37 @@
 @media(max-width:720px){.review-columns{grid-template-columns:1fr}.review-panel{padding:14px}.review-side{padding:14px}}
 
 /* Leitura e contraste para uso em celular e desktop. */
+:root{
+  --safe-top:env(safe-area-inset-top,0px);
+  --safe-right:env(safe-area-inset-right,0px);
+  --safe-bottom:env(safe-area-inset-bottom,0px);
+  --safe-left:env(safe-area-inset-left,0px);
+}
+@media(max-width:700px){
+  .main button,.login-wrap button,dialog button{min-width:44px;min-height:44px}
+  .main .button,.login-wrap .button{max-width:100%;white-space:normal}
+  .main input:not([type=hidden]),.main select,.main textarea,.login-wrap input,.login-wrap select,dialog input{min-width:0;max-width:100%;min-height:44px;font-size:16px}
+  .main .form-panel input:not([type=file]),.main .form-panel select,.login-wrap .form-panel input,.login-wrap .form-panel select{font-size:16px}
+  .form-panel input[type=file]::file-selector-button{min-height:44px}
+  .main .welcome{align-items:flex-start;flex-direction:column;gap:12px}
+  .main .form-actions:not(.delivery-pagination),.proof-actions{width:100%}
+  .main .form-actions:not(.delivery-pagination) .button,.proof-actions .button{flex:1 1 100%}
+  .form-panel,.review-panel,.deliveries-panel{min-width:0;max-width:100%;overflow-wrap:anywhere}
+  .proof-capture,.proof-camera-frame{max-width:100%}
+  .proof-crop-controls{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .form-panel .proof-crop-controls input[type=range]{min-height:44px}
+  .deliveries-heading{flex-direction:column}
+  .table-actions,.table-actions input{width:100%}
+  .table-wrap{max-width:100%;overscroll-behavior-inline:contain}
+  .table-wrap table{min-width:530px;white-space:normal}
+  .table-wrap:focus-visible{outline-offset:-3px}
+  .delivery-pagination{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;text-align:center}
+  .delivery-pagination .hint{grid-area:1 / 1 / auto / -1}
+  .overview-panel-head{flex-wrap:wrap}
+  .overview-delivery .status{white-space:normal}
+  .login-wrap{padding:calc(16px + var(--safe-top)) max(16px,var(--safe-right)) calc(16px + var(--safe-bottom)) max(16px,var(--safe-left))}
+  dialog{max-height:calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px);overflow:auto;overscroll-behavior:contain}
+}
 :root{--blue:#075DBA;--muted:#536174}
 body{font-size:14px}
 .nav-label,.help-card strong,.help-card p,.profile strong,.profile small,.breadcrumb,.eyebrow,.button,.button.small,.stat-label,.stat-foot,.trend,.table-actions input,th,td,td strong,td small,.status,.table-footer,footer,.toast,dialog label,.login-card label,.form-panel label{font-size:14px}
