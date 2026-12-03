@@ -117,47 +117,66 @@ export function createDeliveryControllers(deps: AppDependencies) {
     }
     const ref = refFor(req);
     const idemRef = deps.db.doc(`tenants/${req.user!.tenantId}/idempotency/${key}`);
-    const fingerprint = createHash("sha256").update(JSON.stringify([
-      req.params.id, req.user!.uid, recebedorNome, dataHoraEntrega, file.mimetype,
+    const receiver = recebedorNome.trim();
+    const hashFor = (name: string) => createHash("sha256").update(JSON.stringify([
+      req.params.id, req.user!.uid, name, dataHoraEntrega, file.mimetype,
     ])).update(file.buffer).digest("hex");
+    const fingerprint = hashFor(receiver);
     const owner = randomUUID();
-    const path = `tenants/${req.user!.tenantId}/deliveries/${req.params.id}/proofs/${fingerprint}`;
+    const proofPath = (hash: string) => `tenants/${req.user!.tenantId}/deliveries/${req.params.id}/proofs/${hash}`;
     const reserved = await deps.db.runTransaction(async tx => {
       const delivery = authorizedData(req, await tx.get(ref));
       const previous = (await tx.get(idemRef)).data();
-      if (previous && previous.fingerprint !== fingerprint) {
+      if (previous && previous.fingerprint !== fingerprint &&
+          (receiver === recebedorNome || previous.fingerprint !== hashFor(recebedorNome))) {
         throw new HttpError(409, "Idempotency-Key já usada para outra operação");
       }
       if (previous?.state === "completed") return { completed: true, proof: previous.proof };
       if (previous?.leaseUntil > Date.now() || delivery.uploadLease?.leaseUntil > Date.now()) {
-        throw new HttpError(409, "Upload em andamento; repita a mesma chave após a conclusão");
+        throw new HttpError(409, "Upload em andamento; repita a mesma chave após a conclusão", "UPLOAD_EM_ANDAMENTO");
       }
       if (!["PENDENTE", "REJEITADO"].includes(delivery.status)) {
         throw new HttpError(409, "Estado da entrega não permite novo comprovante");
       }
       const leaseUntil = Date.now() + LEASE_MS;
-      tx.set(idemRef, { state: "pending", fingerprint, owner, leaseUntil });
+      const reservedFingerprint = previous?.fingerprint ?? fingerprint;
+      tx.set(idemRef, { state: "pending", fingerprint: reservedFingerprint, owner, leaseUntil });
       tx.update(ref, { uploadLease: { owner, leaseUntil } });
-      return { completed: false, proof: null };
+      return { completed: false, proof: null, reservedFingerprint };
     });
     let proof = reserved.proof;
     if (!reserved.completed) {
-      // Outside Firestore callbacks: retries must not repeat side effects.
-      await deps.proofStorage.uploadIfAbsent(path, file.buffer, file.mimetype);
-      proof = {
-        recebedorNome: recebedorNome.trim(), dataHoraEntrega, arquivoPath: path,
-        enviadoEm: new Date().toISOString(), motoristaId: req.user!.uid,
-      };
-      await deps.db.runTransaction(async tx => {
-        const delivery = authorizedData(req, await tx.get(ref));
-        const operation = (await tx.get(idemRef)).data();
-        if (operation?.owner !== owner || delivery.uploadLease?.owner !== owner ||
-            !["PENDENTE", "REJEITADO"].includes(delivery.status)) {
-          throw new HttpError(409, "Reserva de upload alterada; repita a mesma chave");
-        }
-        tx.update(ref, { status: "COMPROVADO", comprovante: proof, conferencia: null, uploadLease: null });
-        tx.set(idemRef, { state: "completed", fingerprint, proof, completedAt: new Date().toISOString() });
-      });
+      const arquivoPath = proofPath(reserved.reservedFingerprint);
+      try {
+        // Outside Firestore callbacks: retries must not repeat side effects.
+        await deps.proofStorage.uploadIfAbsent(arquivoPath, file.buffer, file.mimetype);
+        proof = {
+          recebedorNome: receiver, dataHoraEntrega, arquivoPath,
+          enviadoEm: new Date().toISOString(), motoristaId: req.user!.uid,
+        };
+        await deps.db.runTransaction(async tx => {
+          const delivery = authorizedData(req, await tx.get(ref));
+          const operation = (await tx.get(idemRef)).data();
+          if (operation?.owner !== owner || delivery.uploadLease?.owner !== owner ||
+              !["PENDENTE", "REJEITADO"].includes(delivery.status)) {
+            throw new HttpError(409, "Reserva de upload alterada; repita a mesma chave", "RESERVA_UPLOAD_ALTERADA");
+          }
+          tx.update(ref, { status: "COMPROVADO", comprovante: proof, conferencia: null, uploadLease: null });
+          tx.set(idemRef, {
+            state: "completed", fingerprint: reserved.reservedFingerprint, proof, completedAt: new Date().toISOString(),
+          });
+        });
+      } catch (error) {
+        await deps.db.runTransaction(async tx => {
+          const delivery = (await tx.get(ref)).data();
+          const operation = (await tx.get(idemRef)).data();
+          if (delivery?.uploadLease?.owner === owner) tx.update(ref, { uploadLease: null });
+          if (operation?.state === "pending" && operation.owner === owner) {
+            tx.update(idemRef, { owner: null, leaseUntil: 0 });
+          }
+        }).catch(() => undefined);
+        throw error;
+      }
     }
     const { arquivoPath, ...publicProof } = proof;
     const access = await signed(arquivoPath);

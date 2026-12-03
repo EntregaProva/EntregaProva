@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { fixture, jpeg, key, path, xml } from "./helpers.js";
@@ -299,7 +300,9 @@ describe("US-02 - envio de comprovante", () => {
     const primeiro = enviarComprovante();
     await iniciou;
 
-    expect((await enviarComprovante()).status).toBe(409);
+    const conflito = await enviarComprovante();
+    expect(conflito.status).toBe(409);
+    expect(conflito.body.code).toBe("UPLOAD_EM_ANDAMENTO");
     expect((await enviarComprovante({ idem: "outra-chave" })).status).toBe(409);
 
     liberar();
@@ -317,10 +320,61 @@ describe("US-02 - envio de comprovante", () => {
     expect((await enviarComprovante()).status).toBe(500);
     expect(f.documents.get(path())?.status).toBe("PENDENTE");
 
-    expirarLocks("upload-1");
-
+    expect(f.documents.get(path())?.uploadLease).toBeNull();
     expect((await enviarComprovante()).status).toBe(200);
     expect(f.objects.size).toBe(1);
+  });
+
+  it("a limpeza de um upload expirado preserva a reserva do novo dono", async () => {
+    let falharPrimeiro!: (error: Error) => void;
+    let iniciarPrimeiro!: () => void;
+    const iniciouPrimeiro = new Promise<void>(resolve => { iniciarPrimeiro = resolve; });
+    f.save.mockImplementationOnce(() => new Promise((_resolve, reject) => {
+      falharPrimeiro = reject;
+      iniciarPrimeiro();
+    }));
+
+    const primeiro = enviarComprovante();
+    await iniciouPrimeiro;
+    expirarLocks("upload-1");
+    const { iniciou, liberar } = travarSalvamento();
+    const segundo = enviarComprovante();
+    await iniciou;
+    const reserva = f.documents.get(path())?.uploadLease;
+    falharPrimeiro(new Error("Upload expirado"));
+    expect((await primeiro).status).toBe(500);
+    expect(f.documents.get(path())?.uploadLease).toEqual(reserva);
+    expect(f.documents.get(caminhoIdempotencia("upload-1"))?.owner).toBe(reserva.owner);
+    liberar();
+    expect((await segundo).status).toBe(200);
+  });
+
+  it("repete o envio quando a gravação final falha depois do upload", async () => {
+    f.runTransaction.mockImplementationOnce(f.runTransaction.getMockImplementation()!);
+    f.runTransaction.mockRejectedValueOnce(new Error("Falha de commit"));
+    expect((await enviarComprovante()).status).toBe(500);
+    expect(f.documents.get(path())?.uploadLease).toBeNull();
+    expect((await enviarComprovante()).status).toBe(200);
+    expect(f.objects.size).toBe(1);
+  });
+
+  it("considera espaços externos do recebedor equivalentes no replay", async () => {
+    expect((await enviarComprovante({ recebedor: " NOME " })).status).toBe(200);
+    expect((await enviarComprovante({ recebedor: "NOME" })).status).toBe(200);
+    expect(f.save).toHaveBeenCalledTimes(1);
+  });
+
+  it("reaproveita um objeto reservado pelo fingerprint anterior à normalização", async () => {
+    const receiver = " NOME ";
+    const fields = [key, "driver-a", receiver, "2026-10-31T10:00:00-03:00", "image/jpeg"];
+    const fingerprint = createHash("sha256").update(JSON.stringify(fields)).update(jpeg).digest("hex");
+    const storedPath = path() + "/proofs/" + fingerprint;
+    f.documents.set(caminhoIdempotencia("upload-1"), { state: "pending", fingerprint, leaseUntil: 0 });
+    f.objects.set(storedPath, jpeg);
+
+    expect((await enviarComprovante({ recebedor: receiver })).status).toBe(200);
+    expect(f.documents.get(path())?.comprovante).toMatchObject({ arquivoPath: storedPath, recebedorNome: "NOME" });
+    expect([...f.objects.keys()]).toEqual([storedPath]);
   });
 
   it("CT-43: se a assinatura da URL falha, a nova tentativa devolve o resultado sem reenviar o arquivo", async () => {
