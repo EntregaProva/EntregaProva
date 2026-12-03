@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import type { Delivery } from "../api/deliveries.ts";
 import { formatarDataHora } from "../format.ts";
+import { followAppLink, routePath } from "../routing.ts";
 import { infoDoStatus } from "../status.ts";
 
-export default function DeliveriesTable({ deliveries }: { deliveries: Delivery[] }) {
+export default function DeliveriesTable({ deliveries, onDetails }: { deliveries: Delivery[]; onDetails?: (id: string) => void }) {
   const [busca, setBusca] = useState("");
 
   const visiveis = useMemo(() => {
@@ -56,7 +57,11 @@ export default function DeliveriesTable({ deliveries }: { deliveries: Delivery[]
                 return (
                   <tr key={d.id}>
                     <td>
-                      <strong>NF-e {d.invoiceNumber}</strong>
+                      {onDetails ? (
+                        <a className="delivery-detail-link" href={routePath("entregas", d.id)} onClick={(event) => followAppLink(event, () => onDetails(d.id))}>
+                          NF-e {d.invoiceNumber}
+                        </a>
+                      ) : <strong>NF-e {d.invoiceNumber}</strong>}
                       <small>Chave …{d.accessKey.slice(-8)}</small>
                     </td>
                     <td>{d.recipient}</td>

@@ -1,27 +1,30 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ApiError } from "../api/client.ts";
-import { listDeliveries, type Delivery, type DeliveryStatus } from "../api/deliveries.ts";
+import { ApiError, mensagemDoErro } from "../api/client.ts";
+import { getDelivery, listDeliveries, type Delivery, type DeliveryStatus } from "../api/deliveries.ts";
 import type { RoleSession } from "../auth/roleSession.ts";
 import DeliveryPagination from "../components/DeliveryPagination.tsx";
 import ProofPhotoCapture, { type CapturedPhoto } from "../components/ProofPhotoCapture.tsx";
 import StateMessage from "../components/StateMessage.tsx";
 import { formatarDataHora, novaChaveDeIdempotencia } from "../format.ts";
 import { useDeliveryPages } from "../hooks/useDeliveryPages.ts";
-import { enqueueProof, readDeliveryPage, readDraft, saveDeliveryPage, saveDraft, type ProofDraft } from "../offline/proofStore.ts";
+import { enqueueProof, findCachedDelivery, readDeliveryPage, readDraft, saveDeliveryPage, saveDraft, type ProofDraft } from "../offline/proofStore.ts";
 import type { ProofQueue } from "../offline/useProofQueue.ts";
 import { infoDoStatus } from "../status.ts";
 import { validarFoto } from "../validation.ts";
-import type { View } from "../views.ts";
+import type { Navigate } from "../routing.ts";
 
 type CaptureStatus = "PENDENTE" | "REJEITADO";
 
-export default function CapturePage({ onNavigate, session, queue }: {
-  onNavigate: (view: View) => void;
+export default function CapturePage({ onNavigate, deliveryId, beforeLeave, session, queue }: {
+  onNavigate: Navigate;
+  deliveryId?: string;
+  beforeLeave: (confirm: () => boolean) => () => void;
   session: RoleSession;
   queue: ProofQueue;
 }) {
   const [status, setStatus] = useState<CaptureStatus>("PENDENTE");
-  const [selected, setSelected] = useState<Delivery | null>(null);
+  const [remembered, setRemembered] = useState<Delivery | null>(null);
+  const [detail, setDetail] = useState<{ id: string; item?: Delivery; error?: string }>();
   const [saved, setSaved] = useState(false);
   const [sentNotice, setSentNotice] = useState(false);
   const dirty = useRef(false);
@@ -47,6 +50,10 @@ export default function CapturePage({ onNavigate, session, queue }: {
 
   const { data, cachedAt, error, loading, reload, pagination } = useDeliveryPages(status, load);
   const eligible = data ?? [];
+  const fromList = data?.find((item) => item.id === deliveryId);
+  const known = fromList ?? (remembered?.id === deliveryId ? remembered : undefined);
+  const selected = deliveryId ? known ?? (detail?.id === deliveryId ? detail.item : undefined) : undefined;
+  const detailError = deliveryId && !selected && detail?.id === deliveryId ? detail.error : undefined;
   const notifyDirty = useCallback((value: boolean) => { dirty.current = value; }, []);
   const notifySaving = useCallback((value: boolean) => { saving.current = value; }, []);
 
@@ -57,13 +64,54 @@ export default function CapturePage({ onNavigate, session, queue }: {
 
   useEffect(() => { if (queue.sent) setSentNotice(true); }, [queue.sent]);
 
-  function changeDelivery(next: Delivery | null, navigate?: () => void) {
-    if (saving.current) return;
-    if (dirty.current && !window.confirm("Trocar de entrega ou página? Os dados já salvos ficam no rascunho da entrega atual.")) return;
+  const confirmChange = useCallback(() => !saving.current && (!dirty.current || window.confirm(
+    "Sair deste rascunho? Os dados já salvos ficam na entrega atual.",
+  )), []);
+  useEffect(() => beforeLeave(confirmChange), [beforeLeave, confirmChange]);
+
+  useEffect(() => {
+    if (!deliveryId || known) return;
+    let current = true;
+    async function loadDelivery(id: string) {
+      try {
+        let item: Delivery;
+        try {
+          item = await getDelivery(id);
+        } catch (error) {
+          if (!(error instanceof ApiError && (error.status === 0 || error.status >= 500))) throw error;
+          const cached = await findCachedDelivery(session, id).catch(() => undefined);
+          if (!cached) throw new ApiError(0, "Sincronize esta entrega antes de acessar a captura sem conexão.");
+          item = cached;
+        }
+        if (item.status !== "PENDENTE" && item.status !== "REJEITADO") {
+          throw new ApiError(409, "Esta entrega não está disponível para captura.");
+        }
+        void saveDeliveryPage(session, item.status, "entrega:" + id, { items: [item], nextCursor: null }).catch(() => undefined);
+        if (current) setDetail({ id, item });
+      } catch (error) {
+        if (current) setDetail({ id, error: mensagemDoErro(error) });
+      }
+    }
+    void loadDelivery(deliveryId);
+    return () => { current = false; };
+  }, [deliveryId, known, session, queue.online]);
+
+  useEffect(() => {
     dirty.current = false;
-    setSelected(next);
+  }, [deliveryId]);
+
+  useEffect(() => {
+    if (selected?.status === "PENDENTE" || selected?.status === "REJEITADO") setStatus(selected.status);
+  }, [selected?.status]);
+
+  function changeDelivery(next: Delivery | null, navigate?: () => void) {
+    if (next?.id === deliveryId && !navigate) return;
+    if (!confirmChange()) return;
+    dirty.current = false;
+    setRemembered(next);
     setSaved(false);
     setSentNotice(false);
+    onNavigate("capturar", next?.id);
     navigate?.();
   }
 
@@ -86,12 +134,19 @@ export default function CapturePage({ onNavigate, session, queue }: {
       </div>
       {sentNotice ? <div className="alert success" role="status">✓ Comprovante enviado com sucesso.</div> :
         saved && <div className="alert success" role="status">✓ Comprovante salvo na fila de envio deste dispositivo.</div>}
-      {loading && <StateMessage kind="loading" message="Carregando entregas..." />}
+      {detailError && (
+        <>
+          <StateMessage kind="error" message={detailError} />
+          <button type="button" className="button secondary" onClick={() => changeDelivery(null)}>Voltar à captura</button>
+        </>
+      )}
+      {deliveryId && !selected && !detailError && <StateMessage kind="loading" message="Carregando a entrega..." />}
+      {loading && !deliveryId && <StateMessage kind="loading" message="Carregando entregas..." />}
       {!loading && error && <StateMessage kind="error" message={error} onRetry={reload} />}
       {!loading && !error && cachedAt && (
         <p className="hint">Lista salva no dispositivo em {formatarDataHora(new Date(cachedAt).toISOString())}.</p>
       )}
-      {!loading && !error && data && !eligible.length && !selected && (
+      {!loading && !error && data && !eligible.length && !deliveryId && (
         <StateMessage kind="empty"
           message={pagination.previous ? "Não há entregas nesta página." :
             status === "PENDENTE" ? "Não há entregas pendentes." : "Não há entregas rejeitadas."}
@@ -126,9 +181,11 @@ export default function CapturePage({ onNavigate, session, queue }: {
             <CaptureDraft key={selected.id} delivery={selected} session={session} online={queue.online} onDirty={notifyDirty} onSaving={notifySaving}
               onStored={() => {
                 dirty.current = false;
-                setSelected(null);
+                saving.current = false;
+                setRemembered(null);
                 setSaved(true);
                 setSentNotice(false);
+                onNavigate("capturar", undefined, true);
                 queue.changed();
               }} />
           )}

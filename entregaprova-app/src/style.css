@@ -26,6 +26,8 @@
 .hint{font-size:11px;color:var(--muted);margin:6px 0 0}
 .proof-preview{display:block;max-width:100%;max-height:260px;border-radius:10px;border:1px solid var(--line);margin-top:12px}
 .proof-capture{display:grid;gap:10px;min-width:0;margin-top:18px;justify-items:start}
+.delivery-detail-link{font-weight:600;color:#075dba;text-decoration:underline;text-underline-offset:.15em}
+.pwa-update{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:5;display:flex;gap:12px;align-items:center;max-width:calc(100% - 24px);padding:10px 12px;box-shadow:0 4px 20px rgb(0 0 0 / .18)}
 .proof-queue{margin:0 0 16px;padding:12px 16px}
 .proof-queue p,.proof-queue ul{margin:0 0 8px}
 .proof-queue li{margin-block:4px}

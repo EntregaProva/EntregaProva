@@ -8,7 +8,7 @@
   .pwa-standalone .sidebar-toggle{display:inline-flex;flex:none;min-width:44px;min-height:44px}
   .pwa-standalone .sidebar nav{display:none;width:100%;min-width:0;max-height:60vh;max-height:60dvh;overflow-y:auto;padding:5px 3px;overscroll-behavior:contain}
   .pwa-standalone .sidebar nav.is-open{display:grid}
-  .pwa-standalone .sidebar button.nav-item{flex-direction:row;justify-content:flex-start;gap:10px;min-height:44px;font-size:14px;padding:6px 10px}
+  .pwa-standalone .sidebar .nav-item{flex-direction:row;justify-content:flex-start;gap:10px;min-height:44px;font-size:14px;padding:6px 10px}
   .pwa-standalone .sidebar .nav-text{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:normal;text-align:start;font:inherit}
   .pwa-standalone .main{min-width:0;padding:0 max(12px,var(--safe-right)) calc(24px + var(--safe-bottom)) max(12px,var(--safe-left))}
   .pwa-standalone .topbar{gap:8px;margin-bottom:16px}
