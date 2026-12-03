@@ -1,0 +1,57 @@
+export type DeliveryStatus = "PENDENTE" | "COMPROVADO" | "CONFERIDO" | "REJEITADO";
+
+export interface Delivery {
+  id: string;
+  numeroNF?: string;
+  chaveNFe: string;
+  destinatario?: string;
+  status: DeliveryStatus;
+  criadoEm: string;
+  motivoRejeicao?: string;
+  conferencia?: { motivoRejeicao?: string | null } | null;
+  comprovante?: {
+    arquivoUrl?: string | null;
+    recebedorNome?: string;
+    dataHoraEntrega?: string;
+  };
+}
+
+export function rejectionReason(delivery: Pick<Delivery, "status" | "motivoRejeicao" | "conferencia">) {
+  if (delivery.status !== "REJEITADO") return undefined;
+  return delivery.conferencia?.motivoRejeicao || delivery.motivoRejeicao;
+}
+
+export function deliveryListPath(cursor: string | null) {
+  return cursor ? `/deliveries?cursor=${encodeURIComponent(cursor)}` : "/deliveries";
+}
+
+export function isProofSizeAllowed(bytes: number) {
+  return bytes > 0 && bytes <= 300_000;
+}
+
+export class ApiError extends Error {
+  readonly retrySameProof: boolean;
+
+  constructor(message: string, retrySameProof = false) {
+    super(message);
+    this.retrySameProof = retrySameProof;
+  }
+}
+
+export function apiResponseError(status: number, body: { error?: unknown; code?: unknown } | null) {
+  if (status === 401) return new ApiError("Sua sessão expirou. Saia e entre novamente.");
+  if (status === 403) return new ApiError("Você não tem acesso a esta entrega.");
+  if (status === 413) return new ApiError("A foto ultrapassa o limite de 300 KB.");
+  if (status === 409 && body?.code === "UPLOAD_EM_ANDAMENTO") {
+    return new ApiError("O envio ainda está em andamento. Aguarde um momento e toque em Tentar novamente.", true);
+  }
+  if (status === 409 && body?.code === "RESERVA_UPLOAD_ALTERADA") {
+    return new ApiError("A reserva do envio mudou. Toque em Tentar novamente para reenviar o mesmo comprovante.", true);
+  }
+  if (status < 500 && typeof body?.error === "string") return new ApiError(body.error);
+  return new ApiError("Não foi possível concluir a solicitação. Tente novamente.");
+}
+
+export function proofAttempt(previous: { receiver: string; key: string } | null, receiver: string, createKey: () => string) {
+  return previous?.receiver === receiver ? previous : { receiver, key: createKey() };
+}
