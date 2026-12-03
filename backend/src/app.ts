@@ -80,7 +80,7 @@ export function createApp(deps: AppDependencies) {
       requestId: res.locals.requestId, tenantId: _req.user?.tenantId ?? null,
       route: routeTemplate(_req),
     });
-    res.status(status).json({ error: message });
+    res.status(status).json({ error: message, ...(error instanceof HttpError && status < 500 && error.code ? { code: error.code } : {}) });
   };
   app.use(handleError);
   return app;

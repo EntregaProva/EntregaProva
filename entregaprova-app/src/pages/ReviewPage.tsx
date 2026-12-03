@@ -6,14 +6,13 @@ import { useAsyncData } from "../hooks/useAsyncData.ts";
 import { useDeliveryPages } from "../hooks/useDeliveryPages.ts";
 import DeliveryPagination from "../components/DeliveryPagination.tsx";
 import StateMessage from "../components/StateMessage.tsx";
-import type { View } from "../views.ts";
+import type { Navigate } from "../routing.ts";
 
-export default function ReviewPage({ onNavigate }: { onNavigate: (view: View) => void }) {
+export default function ReviewPage({ onNavigate, deliveryId }: { onNavigate: Navigate; deliveryId?: string }) {
   const { data, error, loading, reload, firstPage, pagination } = useDeliveryPages("COMPROVADO");
-  const [selectedId, setSelectedId] = useState("");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const selected = data?.find(entry => entry.id === selectedId) ?? data?.[0];
+  const selectedId = deliveryId ?? data?.[0]?.id;
 
   return (
     <>
@@ -26,9 +25,11 @@ export default function ReviewPage({ onNavigate }: { onNavigate: (view: View) =>
       </section>
 
       {message && <div className="alert success" role="status">✓ {message}</div>}
-      {loading && <StateMessage kind="loading" message="Carregando comprovantes para conferência..." />}
-      {!loading && error && <StateMessage kind="error" message={error} onRetry={reload} />}
-      {!loading && !error && data && data.length === 0 && (
+      {deliveryId && <button type="button" className="button secondary" disabled={saving}
+        onClick={() => onNavigate("conferir")}>Voltar à fila de conferência</button>}
+      {!deliveryId && loading && <StateMessage kind="loading" message="Carregando comprovantes para conferência..." />}
+      {!deliveryId && !loading && error && <StateMessage kind="error" message={error} onRetry={reload} />}
+      {!deliveryId && !loading && !error && data && data.length === 0 && (
         <StateMessage
           kind="empty"
           message={pagination.previous ? "Não há comprovantes nesta página." : "Não há comprovantes aguardando conferência."}
@@ -36,13 +37,13 @@ export default function ReviewPage({ onNavigate }: { onNavigate: (view: View) =>
           onAction={() => onNavigate("entregas")}
         />
       )}
-      {!loading && !error && selected && (
+      {(deliveryId || (!loading && !error)) && selectedId && (
         <section className="panel review-panel">
-          {data && data.length > 1 && (
+          {data && data.length > 1 && data.some((entry) => entry.id === selectedId) && (
             <>
               <label className="review-select-label" htmlFor="review-delivery">Entrega para conferir</label>
-              <select id="review-delivery" value={selected.id} disabled={saving} onChange={(event) => {
-                setSelectedId(event.target.value);
+              <select id="review-delivery" value={selectedId} disabled={saving} onChange={(event) => {
+                onNavigate("conferir", event.target.value);
                 setMessage(null);
               }}>
                 {data.map(entry => <option key={entry.id} value={entry.id}>NF-e {entry.invoiceNumber} — {entry.recipient}</option>)}
@@ -50,20 +51,20 @@ export default function ReviewPage({ onNavigate }: { onNavigate: (view: View) =>
             </>
           )}
           <ReviewDetails
-            key={selected.id}
-            id={selected.id}
+            key={selectedId}
+            id={selectedId}
             saving={saving}
             setSaving={setSaving}
-            refreshQueue={firstPage}
+            refreshQueue={() => { onNavigate("conferir", undefined, true); firstPage(); }}
             onReviewed={result => {
               setMessage(result);
-              setSelectedId("");
+              onNavigate("conferir", undefined, true);
               firstPage();
             }}
           />
         </section>
       )}
-      <DeliveryPagination {...pagination} disabled={loading || saving} />
+      {!deliveryId && <DeliveryPagination {...pagination} disabled={loading || saving} />}
     </>
   );
 }

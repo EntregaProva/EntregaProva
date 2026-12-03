@@ -68,6 +68,18 @@ describe("Adaptador Supabase com SDK real e transporte HTTP simulado", () => {
     await expect(storage.exists(path)).rejects.toThrow();
   });
 
+  it.each([400, 409])("reconhece duplicata legada com HTTP %i", async (status) => {
+    const { transport, storage } = fixture();
+    transport.mockResolvedValueOnce(Response.json({ error: "Duplicate", statusCode: "409" }, { status }));
+    await expect(storage.uploadIfAbsent(path, jpeg, "image/jpeg")).resolves.toBeUndefined();
+  });
+
+  it("reconhece objeto ausente quando o código 404 vem no corpo legado", async () => {
+    const { transport, storage } = fixture();
+    transport.mockResolvedValueOnce(Response.json({ statusCode: "404" }, { status: 400 }));
+    await expect(storage.exists(path)).resolves.toBe(false);
+  });
+
   it("gera URL temporária por até 15 minutos e propaga erro de assinatura", async () => {
     const { transport, storage } = fixture();
     transport.mockResolvedValueOnce(Response.json({ signedURL: "/object/sign/comprovantes/synthetic?token=fake" }));

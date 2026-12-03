@@ -82,6 +82,8 @@ function toListItem(doc: QueryDocumentSnapshot) {
     destinatario: data.destinatario,
     valorTotal: data.valorTotal,
     status: data.status,
+    ...(data.status === "REJEITADO" && typeof data.conferencia?.motivoRejeicao === "string"
+      ? { motivoRejeicao: data.conferencia.motivoRejeicao } : {}),
     driverId: data.driverId ?? null,
     criadoEm: data.criadoEm,
   };

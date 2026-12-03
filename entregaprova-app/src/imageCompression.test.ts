@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { compressProofCrop } from "./imageCompression.ts";
+import { compressProofCrop, decodeProofImage } from "./imageCompression.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -33,5 +33,21 @@ describe("compressProofCrop", () => {
     expect(compressed.size).toBe(300_000);
     expect(compressed.name).toBe("entrega.jpg");
     expect(compressed.type).toBe("image/jpeg");
+    expect(canvas).toMatchObject({ width: 0, height: 0 });
   });
+});
+
+
+it("orienta a imagem na decodificação e fecha o bitmap depois de reduzir a área de trabalho", async () => {
+  const bitmap = { width: 4000, height: 3000, close: vi.fn() };
+  const decode = vi.fn().mockResolvedValue(bitmap);
+  const drawImage = vi.fn();
+  vi.stubGlobal("createImageBitmap", decode);
+  vi.stubGlobal("document", { createElement: () => ({ getContext: () => ({ drawImage }) }) });
+  const photo = new Blob(["jpeg"]);
+  const canvas = await decodeProofImage(photo);
+  expect(decode).toHaveBeenCalledWith(photo, { imageOrientation: "from-image" });
+  expect(canvas).toMatchObject({ width: 2560, height: 1920 });
+  expect(drawImage).toHaveBeenCalledWith(bitmap, 0, 0, 2560, 1920);
+  expect(bitmap.close).toHaveBeenCalledOnce();
 });

@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { VIEWS_BY_ROLE, type View } from "../views.ts";
+import { followAppLink, routePath } from "../routing.ts";
 import Icon, { type IconName } from "./Icon.tsx";
 
 interface SidebarProps {
@@ -41,12 +42,9 @@ export default function Sidebar({ view, role, onNavigate }: SidebarProps) {
       <div className="sidebar-header">
         <a
           className="brand"
-          href="#"
+          href={routePath("visao")}
           aria-label="EntregaProva - início"
-          onClick={(e) => {
-            e.preventDefault();
-            navigate("entregas");
-          }}
+          onClick={(event) => followAppLink(event, () => navigate("visao"))}
         >
           <img src="/logo-entregaprova.png" alt="EntregaProva" className="brand-logo" />
         </a>
@@ -59,15 +57,15 @@ export default function Sidebar({ view, role, onNavigate }: SidebarProps) {
       <div className="nav-label">MENU PRINCIPAL</div>
       <nav id="app-navigation" className={menuOpen ? "is-open" : undefined} aria-label="Menu principal">
         {ITENS.filter((item) => allowedViews.includes(item.view)).map((item) => (
-          <button
+          <a
             key={item.view}
+            href={routePath(item.view)}
             className={`nav-item${view === item.view ? " active" : ""}`}
             aria-current={view === item.view ? "page" : undefined}
-            type="button"
-            onClick={() => navigate(item.view)}
+            onClick={(event) => followAppLink(event, () => navigate(item.view))}
           >
             <span className="nav-icon"><Icon name={item.icon} size={19} /></span> <span className="nav-text">{item.label}</span>
-          </button>
+          </a>
         ))}
       </nav>
     </aside>

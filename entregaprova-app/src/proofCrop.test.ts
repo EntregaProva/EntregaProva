@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cropFromCover } from "./proofCrop.ts";
+import { resizeCrop, rotateCrop, cropFromCover } from "./proofCrop.ts";
 
 describe("recorte com object-fit: cover", () => {
   it("desconta as laterais ocultas de um vídeo horizontal no preview vertical", () => {
@@ -19,4 +19,11 @@ describe("recorte com object-fit: cover", () => {
     expect(crop.y * 1920).toBeCloseTo(757.5);
     expect(crop.height * 1920).toBeCloseTo(405);
   });
+});
+
+it("mantém o enquadramento após girar e limita o arraste à imagem", () => {
+  const crop = { x: 0.25, y: 0.125, width: 0.5, height: 0.625 };
+  expect(rotateCrop(crop)).toEqual({ x: 0.25, y: 0.25, width: 0.625, height: 0.5 });
+  expect(resizeCrop(crop, "nw", -1, -1)).toEqual({ x: 0, y: 0, width: 0.75, height: 0.75 });
+  expect(resizeCrop(crop, "se", 1, 1)).toEqual({ x: 0.25, y: 0.125, width: 0.75, height: 0.875 });
 });

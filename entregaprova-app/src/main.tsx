@@ -12,9 +12,3 @@ createRoot(document.getElementById("root")!).render(
     <App />
   </StrictMode>
 );
-
-if (import.meta.env.PROD && window.isSecureContext && "serviceWorker" in navigator) {
-  void navigator.serviceWorker.register("/service-worker.js", { updateViaCache: "none" }).catch((error: unknown) => {
-    console.error("Não foi possível ativar o modo instalável.", error);
-  });
-}

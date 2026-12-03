@@ -10,6 +10,10 @@ self.addEventListener("install", (event) => {
   ));
 });
 
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") event.waitUntil(self.skipWaiting());
+});
+
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
@@ -21,17 +25,21 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
-  if (request.method !== "GET" || url.origin !== self.location.origin || request.headers.has("Authorization")) return;
+  if (request.method !== "GET" || url.origin !== self.location.origin ||
+      request.headers.has("Authorization") || url.pathname === "/api" || url.pathname.startsWith("/api/")) return;
 
-  if (request.mode === "navigate" && (url.pathname === "/" || url.pathname === "/index.html")) {
-    event.respondWith(fetch(request).catch(async () => {
+  if (request.mode === "navigate" && request.headers.get("Accept")?.includes("text/html")) {
+    // Use the shell paired with this worker so a waiting update can't mix revisions.
+    event.respondWith((async () => {
       const cache = await caches.open(CACHE);
-      return (await cache.match("/")) ?? Response.error();
-    }));
+      return (await cache.match("/", { ignoreVary: true })) ?? fetch(request);
+    })());
   } else if (STATIC.has(url.pathname) && !url.search && !request.headers.has("Range")) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
-      return (await cache.match(request)) ?? fetch(request);
+      // These are public build files stored under canonical paths at install time.
+      // Module requests can send different headers from the precache request.
+      return (await cache.match(url.pathname, { ignoreVary: true })) ?? fetch(request);
     })());
   }
 });

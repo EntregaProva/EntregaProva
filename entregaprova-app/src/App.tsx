@@ -1,39 +1,56 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect } from "react";
 import AuthProvider from "./auth/AuthProvider.tsx";
 import { useAuth } from "./auth/useAuth.ts";
+import ProofQueueStatus from "./components/ProofQueueStatus.tsx";
+import PwaUpdate from "./components/PwaUpdate.tsx";
 import Sidebar from "./components/Sidebar.tsx";
 import StateMessage from "./components/StateMessage.tsx";
 import TopBar from "./components/TopBar.tsx";
+import { proofScope } from "./offline/proofStore.ts";
+import { useProofQueue } from "./offline/useProofQueue.ts";
 import CapturePage from "./pages/CapturePage.tsx";
 import DeliveriesPage from "./pages/DeliveriesPage.tsx";
+import DeliveryDetailsPage from "./pages/DeliveryDetailsPage.tsx";
 import ImportXmlPage from "./pages/ImportXmlPage.tsx";
 import LoginPage from "./pages/LoginPage.tsx";
 import OverviewPage from "./pages/OverviewPage.tsx";
 import RegisterUserPage from "./pages/RegisterUserPage.tsx";
 import ReviewPage from "./pages/ReviewPage.tsx";
-import { VIEWS_BY_ROLE, type View } from "./views.ts";
+import { useAppRoute, type Navigate } from "./routing.ts";
+import { TITULO, VIEWS_BY_ROLE, type View } from "./views.ts";
 import "./components/AppShell.css";
 import "./components/InstalledApp.css";
 
 function Shell() {
-  const { user, role, authIssue, loading, signOut } = useAuth();
-  const [view, setView] = useState<View>("visao");
-  const allowedViews = useMemo<readonly View[]>(() => role ? VIEWS_BY_ROLE[role] : [], [role]);
+  const { user, role, session, authIssue, loading, signOut } = useAuth();
+  const captureSession = role === "driver" || role === "admin" ? session : null;
+  const queue = useProofQueue(captureSession);
+  const { route, go, beforeLeave, confirmLeave } = useAppRoute();
+  const allowed: readonly View[] = role ? VIEWS_BY_ROLE[role] : [];
+  const routeAllowed = route && allowed.includes(route.view);
+  const first = allowed[0];
+  const view = routeAllowed ? route.view : first;
+  const deliveryId = routeAllowed ? route.deliveryId : undefined;
 
   useEffect(() => {
-    if (allowedViews.length && !allowedViews.includes(view)) setView(allowedViews[0]);
-  }, [allowedViews, view]);
+    if (!loading && !authIssue && first && !routeAllowed) go(first, undefined, true, true);
+  }, [loading, authIssue, first, routeAllowed, go]);
 
+  useEffect(() => {
+    document.title = view && !loading && !authIssue
+      ? (view === "entregas" && deliveryId ? "Detalhes da entrega" : TITULO[view]) + " | EntregaProva"
+      : "EntregaProva | Painel de entregas";
+  }, [view, deliveryId, loading, authIssue]);
+
+  const navigate: Navigate = (next, id, replace) => {
+    if (allowed.includes(next)) go(next, id, replace);
+  };
+
+  let content;
   if (loading) {
-    return (
-      <div className="login-wrap">
-        <StateMessage kind="loading" message="Verificando sua sessão..." />
-      </div>
-    );
-  }
-  if (!user) return <LoginPage user={null} />;
-  if (authIssue) {
-    return (
+    content = <div className="login-wrap"><StateMessage kind="loading" message="Verificando sua sessão..." /></div>;
+  } else if (authIssue && user) {
+    content = (
       <div className="login-wrap">
         <div className="panel form-panel">
           <div className="alert error" role="alert">{authIssue}</div>
@@ -41,28 +58,31 @@ function Shell() {
         </div>
       </div>
     );
+  } else if (!user || !role || !view) {
+    content = <LoginPage user={user} />;
+  } else {
+    content = (
+      <>
+        <Sidebar view={view} role={role} onNavigate={navigate} />
+        <main className="main">
+          <TopBar view={view} />
+          {captureSession && <ProofQueueStatus queue={queue} />}
+          {view === "visao" && <OverviewPage onNavigate={navigate} />}
+          {view === "entregas" && (deliveryId
+            ? <DeliveryDetailsPage key={deliveryId} id={deliveryId} onNavigate={navigate} />
+            : <DeliveriesPage onNavigate={navigate} />)}
+          {view === "importar" && <ImportXmlPage onNavigate={navigate} />}
+          {view === "capturar" && captureSession && <CapturePage key={proofScope(captureSession)}
+            onNavigate={navigate} deliveryId={deliveryId} beforeLeave={beforeLeave} session={captureSession} queue={queue} />}
+          {view === "conferir" && <ReviewPage onNavigate={navigate} deliveryId={deliveryId} />}
+          {view === "usuarios" && <RegisterUserPage />}
+          <footer>© 2026 EntregaProva · Da entrega à comprovação, sem perder o controle.</footer>
+        </main>
+      </>
+    );
   }
-  if (!role) return <LoginPage user={user} />;
 
-  const navigate = (next: View) => {
-    if (allowedViews.includes(next)) setView(next);
-  };
-
-  return (
-    <>
-      <Sidebar view={view} role={role} onNavigate={navigate} />
-      <main className="main">
-        <TopBar view={view} />
-        {view === "visao" && <OverviewPage onNavigate={navigate} />}
-        {view === "entregas" && <DeliveriesPage onNavigate={navigate} />}
-        {view === "importar" && role !== "driver" && <ImportXmlPage onNavigate={navigate} />}
-        {view === "capturar" && (role === "driver" || role === "admin") && <CapturePage onNavigate={navigate} />}
-        {view === "conferir" && role !== "driver" && <ReviewPage onNavigate={navigate} />}
-        {view === "usuarios" && role === "admin" && <RegisterUserPage />}
-        <footer>© 2026 EntregaProva · Da entrega à comprovação, sem perder o controle.</footer>
-      </main>
-    </>
-  );
+  return <>{content}<PwaUpdate confirmLeave={confirmLeave} /></>;
 }
 
 export default function App() {

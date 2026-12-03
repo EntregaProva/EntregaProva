@@ -49,13 +49,18 @@ export function createSupabaseProofStorage(client: SupabaseClient, bucket: strin
     async uploadIfAbsent(path, bytes, contentType) {
       const { error } = await files.upload(path, bytes, { contentType, upsert: false, cacheControl: "0" });
       // Only an actual duplicate may be reused after a lost upload response.
-      if (error && !["Duplicate", "ResourceAlreadyExists"].includes(storageCode(error) ?? "")) throw error;
+      if (error) {
+        const code = storageCode(error);
+        if (code ? !["Duplicate", "ResourceAlreadyExists"].includes(code) :
+          error.status !== 409 && String(error.statusCode) !== "409") throw error;
+      }
     },
     async exists(path) {
       // Do not confuse a failed credential or a missing bucket with a deleted photo.
       const { error } = await files.info(path);
       if (!error) return true;
-      if (storageCode(error) === "NoSuchKey" || (error.status === 404 && !storageCode(error))) return false;
+      const code = storageCode(error);
+      if (code === "NoSuchKey" || (!code && (error.status === 404 || String(error.statusCode) === "404"))) return false;
       throw error;
     },
     async signedUrl(path, expires) {

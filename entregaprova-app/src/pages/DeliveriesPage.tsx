@@ -4,9 +4,9 @@ import StateMessage from "../components/StateMessage.tsx";
 import StatsGrid from "../components/StatsGrid.tsx";
 import { useAuth } from "../auth/useAuth.ts";
 import DeliveriesTable from "../components/DeliveriesTable.tsx";
-import type { View } from "../views.ts";
+import type { Navigate } from "../routing.ts";
 
-export default function DeliveriesPage({ onNavigate }: { onNavigate: (view: View) => void }) {
+export default function DeliveriesPage({ onNavigate }: { onNavigate: Navigate }) {
   const { data, error, loading, reload, pagination } = useDeliveryPages();
   const { role } = useAuth();
   const canImport = role === "admin" || role === "operator";
@@ -39,7 +39,7 @@ export default function DeliveriesPage({ onNavigate }: { onNavigate: (view: View
       {!loading && !error && data && data.length > 0 && (
         <>
           <StatsGrid deliveries={data} />
-          <DeliveriesTable deliveries={data} />
+          <DeliveriesTable deliveries={data} onDetails={(id) => onNavigate("entregas", id)} />
         </>
       )}
       <DeliveryPagination {...pagination} disabled={loading} />
