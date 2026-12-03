@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { compressProofPhoto } from "./imageCompression.ts";
+import { compressProofCrop } from "./imageCompression.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("compressProofPhoto", () => {
-  it("limita a maior dimensão a 1280 px, não passa de 300.000 bytes e libera o bitmap", async () => {
-    const bitmap = { width: 2400, height: 1600, close: vi.fn() };
+describe("compressProofCrop", () => {
+  it("desenha apenas a área selecionada e respeita os limites de tamanho", async () => {
     const renderedSizes: Array<[number, number]> = [];
     const qualities: number[] = [];
     const context = { fillRect: vi.fn(), drawImage: vi.fn(), fillStyle: "" };
@@ -22,17 +21,17 @@ describe("compressProofPhoto", () => {
       }),
     };
 
-    vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue(bitmap));
     vi.stubGlobal("document", { createElement: vi.fn(() => canvas) });
     const original = new File(["foto"], "entrega.png", { type: "image/png", lastModified: 123 });
+    const source = canvas as unknown as HTMLCanvasElement;
 
-    const compressed = await compressProofPhoto(original);
+    const compressed = await compressProofCrop(source, { x: 100, y: 250, width: 2000, height: 750 }, original);
 
     expect(Math.max(...renderedSizes[0])).toBe(1280);
+    expect(context.drawImage).toHaveBeenCalledWith(source, 100, 250, 2000, 750, 0, 0, 1280, 480);
     expect(qualities).toEqual([0.84, 0.74, 0.64]);
     expect(compressed.size).toBe(300_000);
     expect(compressed.name).toBe("entrega.jpg");
     expect(compressed.type).toBe("image/jpeg");
-    expect(bitmap.close).toHaveBeenCalledOnce();
   });
 });
