@@ -1,9 +1,9 @@
 import { requireOptionalNativeModule } from "expo";
 import { File } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
+import { isProofSizeAllowed } from "./delivery-contract";
 import { receiverSuggestion } from "./receipt-name";
 
-const maxBytes = 300_000;
 const ocr = requireOptionalNativeModule<{ recognizeText(uri: string): Promise<string> }>("ReceiptOcr");
 const compression = [
   { pixels: 1280, quality: 0.82 }, { pixels: 1280, quality: 0.68 },
@@ -29,7 +29,7 @@ export async function preparePhoto(uri: string, width: number, height: number) {
       try {
         const result = await resized.saveAsync({ format: SaveFormat.JPEG, compress: quality });
         const file = new File(result.uri);
-        if (file.size > 0 && file.size <= maxBytes) return { uri: file.uri, blob: file };
+        if (isProofSizeAllowed(file.size)) return { uri: file.uri, blob: file };
         discardPhoto(result.uri);
       } finally {
         resized.release();

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { FlatList, Image, Pressable, ScrollView, Text, View } from "react-native";
 import type { User } from "@firebase/auth";
 import { canCapture, getDelivery, listDeliveries, messageFor, type Delivery, type DeliveryStatus } from "../api";
+import { rejectionReason } from "../delivery-contract";
 import { Button, colors, ErrorBox, Loading, ui } from "../ui";
 
 const statusText: Record<DeliveryStatus, [string, string, string]> = {
@@ -59,14 +60,18 @@ export default function DeliveriesScreen({ user, onOpen, notice }: {
       ListEmptyComponent={loading ? <Loading label="Carregando entregas..." /> : !error ? (
         <View style={ui.card}><Text style={ui.heading}>Nenhuma entrega atribuída</Text><Text style={ui.muted}>Novas entregas aparecem aqui assim que forem atribuídas a você.</Text></View>
       ) : undefined}
-      renderItem={({ item }) => (
-        <Pressable accessibilityRole="button" onPress={() => onOpen(item)}
-          style={({ pressed }) => [ui.card, pressed && { borderColor: colors.blue, backgroundColor: colors.pale }]}>
-          <Text style={ui.heading}>NF-e {item.numeroNF || item.chaveNFe.slice(-8)}</Text>
-          <Text style={ui.text}>{item.destinatario || "Destinatário não informado"}</Text>
-          <Status status={item.status} />
-        </Pressable>
-      )}
+      renderItem={({ item }) => {
+        const reason = rejectionReason(item);
+        return (
+          <Pressable accessibilityRole="button" onPress={() => onOpen(item)}
+            style={({ pressed }) => [ui.card, pressed && { borderColor: colors.blue, backgroundColor: colors.pale }]}>
+            <Text style={ui.heading}>NF-e {item.numeroNF || item.chaveNFe.slice(-8)}</Text>
+            <Text style={ui.text}>{item.destinatario || "Destinatário não informado"}</Text>
+            <Status status={item.status} />
+            {reason ? <Text style={ui.text}>{reason}</Text> : null}
+          </Pressable>
+        );
+      }}
       ListFooterComponent={cursor ? <Button label="Carregar mais" secondary disabled={loading} onPress={() => reload(cursor)} /> : undefined}
     />
   );
@@ -80,6 +85,7 @@ export function DeliveryDetail({ user, initial, onBack, onCapture }: {
   const [photoFailed, setPhotoFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [attempt, retry] = useState(0);
+  const reason = rejectionReason(delivery);
   useEffect(() => {
     const request = new AbortController();
     void getDelivery(user, initial.id, request.signal).then(result => {
@@ -108,7 +114,7 @@ export function DeliveryDetail({ user, initial, onBack, onCapture }: {
         <Text style={ui.text}>{delivery.destinatario || "Não informado"}</Text>
         <Text style={ui.label}>Chave da NF-e</Text>
         <Text selectable style={ui.muted}>{delivery.chaveNFe}</Text>
-        {delivery.motivoRejeicao ? <ErrorBox>{delivery.motivoRejeicao}</ErrorBox> : null}
+        {reason ? <ErrorBox>{reason}</ErrorBox> : null}
       </View>
       {loading ? <Loading label="Carregando detalhes..." /> : null}
       {error ? <><ErrorBox>{error}</ErrorBox><Button label="Tentar novamente" secondary onPress={refresh} /></> : null}

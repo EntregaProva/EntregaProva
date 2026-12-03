@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { BackHandler, Image, Linking, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AppState, BackHandler, Image, Linking, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { CameraView, useCameraPermissions, type CameraCapturedPicture } from "expo-camera";
 import { randomUUID } from "expo-crypto";
 import type { User } from "@firebase/auth";
 import { messageFor, sendProof, type Delivery } from "../api";
+import { ApiError, proofAttempt } from "../delivery-contract";
 import { discardPhoto, preparePhoto, readReceiver } from "../photo";
 import { Button, colors, ErrorBox, Field, Loading, ui } from "../ui";
 
@@ -28,7 +29,7 @@ export default function CaptureScreen({ user, delivery, onBack, onComplete }: {
 }
 
 function TakePicture({ onBack, onPicture }: { onBack: () => void; onPicture: (shot: Shot) => void }) {
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, requestPermission, getPermission] = useCameraPermissions();
   const ref = useRef<CameraView>(null);
   const [ready, setReady] = useState(false);
   const [taking, setTaking] = useState(false);
@@ -40,6 +41,16 @@ function TakePicture({ onBack, onPicture }: { onBack: () => void; onPicture: (sh
     active.current = true;
     return () => { active.current = false; };
   }, []);
+
+  useEffect(() => {
+    if (permission?.canAskAgain !== false || permission.granted) return;
+    const subscription = AppState.addEventListener("change", state => {
+      if (state === "active") void getPermission().catch(() => {
+        if (active.current) setError("Não foi possível conferir a permissão da câmera.");
+      });
+    });
+    return () => subscription.remove();
+  }, [getPermission, permission]);
 
   useEffect(() => {
     const handler = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -114,6 +125,7 @@ function ReviewShot({ shot, user, delivery, onBack, onRetake, onComplete }: {
   const [ocrStatus, setOcrStatus] = useState("Lendo o canhoto... Você já pode preencher o nome à mão.");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [retrySameProof, setRetrySameProof] = useState(false);
   const edited = useRef(false);
   const inFlight = useRef(false);
   const prepared = useRef<Awaited<ReturnType<typeof preparePhoto>> | null>(null);
@@ -157,10 +169,11 @@ function ReviewShot({ shot, user, delivery, onBack, onRetake, onComplete }: {
       return;
     }
     try {
-      if (attempt.current?.receiver !== name) attempt.current = { receiver: name, key: randomUUID() };
+      attempt.current = proofAttempt(attempt.current, name, randomUUID);
       await sendProof(user, { deliveryId: delivery.id, photo: prepared.current.blob, capturedAt: shot.capturedAt, ...attempt.current });
       onComplete();
     } catch (cause: unknown) {
+      if (cause instanceof ApiError) setRetrySameProof(cause.retrySameProof);
       setError(messageFor(cause));
     } finally {
       inFlight.current = false;
@@ -174,12 +187,12 @@ function ReviewShot({ shot, user, delivery, onBack, onRetake, onComplete }: {
       <View style={ui.card}>
         <Image source={{ uri: shot.uri }} style={styles.preview} resizeMode="contain" accessibilityLabel="Foto do canhoto a enviar" />
         <Text style={ui.muted}>{ocrStatus}</Text>
-        <Field label="Nome do recebedor" maxLength={200} autoCapitalize="words" value={receiver} editable={!busy}
+        <Field label="Nome do recebedor" maxLength={200} autoCapitalize="words" value={receiver} editable={!busy && !retrySameProof}
           onChangeText={value => { edited.current = true; setReceiver(value); }} />
         <Text style={ui.muted}>Capturado em {new Date(shot.capturedAt).toLocaleString("pt-BR")}</Text>
         {error ? <ErrorBox>{error}</ErrorBox> : null}
-        <Button label={busy ? "Enviando..." : "Enviar comprovante"} disabled={busy || !receiver.trim()} onPress={() => void submit()} />
-        <Button label="Tirar outra foto" secondary disabled={busy} onPress={onRetake} />
+        <Button label={busy ? "Enviando..." : retrySameProof ? "Tentar novamente" : "Enviar comprovante"} disabled={busy || !receiver.trim()} onPress={() => void submit()} />
+        <Button label="Tirar outra foto" secondary disabled={busy || retrySameProof} onPress={onRetake} />
         <Button label="Voltar" secondary disabled={busy} onPress={onBack} />
       </View>
     </ScrollView>

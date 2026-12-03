@@ -9,7 +9,7 @@
     "web": "expo start --web",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/receipt-name.test.ts"
+    "test": "node --test \"src/*.test.ts\""
   },
   "dependencies": {
     "@expo-google-fonts/poppins": "^0.4.1",
