@@ -12,6 +12,16 @@ dist/
 build/
 coverage/
 
+# Artefatos Android e iOS locais, excluídos também do pacote do EAS
+/mobile/android/
+/mobile/ios/
+/mobile/.expo/
+/mobile/credentials.json
+/mobile/**/*.apk
+/mobile/**/*.aab
+/mobile/**/*.jks
+/mobile/**/*.keystore
+
 # Firebase / emuladores
 .firebase/
 firebase-debug.log

@@ -47,6 +47,21 @@ Set-Location android
 
 O APK em `android/app/build/outputs/apk/release/app-release.apk` tem o JavaScript embarcado e usa a assinatura de teste gerada pelo projeto Android. Destina-se a instalação nova em aparelhos ARM64 com Android 7.0 (API 24) ou superior. Para um emulador x86-64, use `-PreactNativeArchitectures=x86_64`. Em um aparelho sem depuração USB, transfira o APK e abra-o pelo gerenciador de arquivos do Android.
 
+## APK de distribuição interna pelo EAS
+
+O perfil `preview` gera um APK Android instalável com câmera, OCR nativo e JavaScript embarcado. Use uma conta Expo com acesso ao projeto `@joaovpsantoss-team/entregaprova` e execute na pasta `mobile`:
+
+```powershell
+npx eas-cli@27.11.0 whoami
+npx eas-cli@27.11.0 build --platform android --profile preview
+```
+
+Abra a página da build ao terminar e baixe o APK para instalar no Android. A assinatura é gerenciada pelo EAS. Se o aparelho já tiver o APK local de teste com outra assinatura, use um aparelho com instalação nova para o piloto EAS.
+
+Para disparar pelo GitHub, publique a branch e abra [o painel do projeto Expo](https://expo.dev/accounts/joaovpsantoss-team/projects/entregaprova). Em **Build from GitHub**, selecione a branch ou commit, a plataforma **Android** e o perfil **preview**. A integração aponta para `mobile/`. Confira o commit e o perfil na página da build antes de baixar o APK.
+
+O perfil usa o ambiente `preview` do EAS. Para testar envios em homologação, configure nesse ambiente `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_FIREBASE_PROJECT_ID` e `EXPO_PUBLIC_FIREBASE_API_KEY` com a configuração pública de homologação. Na ausência dessas variáveis, valem os padrões públicos do EntregaProva. Use uma conta e uma entrega fictícias no ambiente de homologação para validar o upload.
+
 ## Teste com Firebase Emulator
 
 Use uma build de desenvolvimento e o backend local com Auth, Firestore e Storage emulados no projeto `demo-entregaprova`. O seed do backend cria as contas de teste. Importe uma NF-e fictícia com o operador de teste e atribua-a ao motorista de teste antes de abrir o app.
