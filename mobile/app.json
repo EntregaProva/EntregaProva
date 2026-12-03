@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "EntregaProva",
+    "slug": "entregaprova-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
+    "scheme": "entregaprova",
+    "android": {
+      "package": "com.entregaprova.mobile"
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "recordAudioAndroid": false
+        }
+      ],
+      "./plugins/withShortAndroidObjectPaths.cjs",
+      "expo-font",
+      "expo-status-bar"
+    ]
+  }
+}
