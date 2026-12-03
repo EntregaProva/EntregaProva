@@ -1,7 +1,8 @@
 {
   "expo": {
     "name": "EntregaProva",
-    "slug": "entregaprova-mobile",
+    "slug": "entregaprova",
+    "owner": "joaovpsantoss-team",
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
@@ -9,6 +10,11 @@
     "scheme": "entregaprova",
     "android": {
       "package": "com.entregaprova.mobile"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "4c08de36-64ea-4ee5-b2b8-459f64266a9c"
+      }
     },
     "plugins": [
       [
