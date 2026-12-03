@@ -1,4 +1,4 @@
-import { apiFetch } from "./client.ts";
+import { apiFetch, type ApiSession } from "./client.ts";
 
 export type DeliveryStatus = "PENDENTE" | "COMPROVADO" | "CONFERIDO" | "REJEITADO";
 const DELIVERY_STATUSES: readonly DeliveryStatus[] = ["PENDENTE", "COMPROVADO", "CONFERIDO", "REJEITADO"];
@@ -18,6 +18,7 @@ export interface Delivery {
   status: DeliveryStatus;
   createdAt: string;
   proof?: Proof;
+  rejectionReason?: string;
 }
 
 interface BackendProof {
@@ -36,6 +37,8 @@ interface BackendDelivery {
   status?: string;
   criadoEm?: string;
   comprovante?: BackendProof;
+  motivoRejeicao?: string;
+  conferencia?: { motivoRejeicao?: string | null } | null;
 }
 
 function adaptDelivery(raw: BackendDelivery): Delivery {
@@ -51,6 +54,8 @@ function adaptDelivery(raw: BackendDelivery): Delivery {
     recipient: raw.destinatario ?? "",
     status: status as DeliveryStatus,
     createdAt: raw.criadoEm ?? "",
+    ...(status === "REJEITADO" && (raw.motivoRejeicao || raw.conferencia?.motivoRejeicao)
+      ? { rejectionReason: raw.motivoRejeicao || raw.conferencia?.motivoRejeicao || undefined } : {}),
     ...(proof?.arquivoDisponivel !== false && proof?.arquivoUrl ? {
       proof: {
         photoUrl: proof.arquivoUrl,
@@ -104,7 +109,11 @@ export interface ProofSubmissionResult {
   comprovante: BackendProof;
 }
 
-export function sendProof(input: ProofInput): Promise<ProofSubmissionResult> {
+export function sendProof(input: ProofInput, options: {
+  signal?: AbortSignal;
+  onWaking?: (waking: boolean) => void;
+  session?: ApiSession;
+} = {}): Promise<ProofSubmissionResult> {
   const body = new FormData();
   body.append("file", input.photo);
   body.append("recebedorNome", input.receiverName);
@@ -113,7 +122,8 @@ export function sendProof(input: ProofInput): Promise<ProofSubmissionResult> {
     method: "POST",
     body,
     headers: { "Idempotency-Key": input.idempotencyKey },
-  });
+    signal: options.signal,
+  }, { retryProof: true, onWaking: options.onWaking, session: options.session });
 }
 
 export type ReviewDecision = "approved" | "rejected";

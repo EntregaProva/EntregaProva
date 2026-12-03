@@ -21,7 +21,8 @@ interface ProofAttempt {
 }
 
 export default function CapturePage({ onNavigate }: { onNavigate: (view: View) => void }) {
-  const { data, error, loading, reload, pagination } = useDeliveryPages();
+  const [status, setStatus] = useState<"PENDENTE" | "REJEITADO">("PENDENTE");
+  const { data, error, loading, reload, firstPage, pagination } = useDeliveryPages(status);
   const { role } = useAuth();
   const [entregaId, setEntregaId] = useState("");
   const [foto, setFoto] = useState<File | null>(null);
@@ -31,12 +32,29 @@ export default function CapturePage({ onNavigate }: { onNavigate: (view: View) =
   const [sucesso, setSucesso] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [formKey, setFormKey] = useState(0);
+  const [preparando, setPreparando] = useState(false);
+  const [acordando, setAcordando] = useState(false);
+  const upload = useRef<AbortController | null>(null);
   const tentativa = useRef<ProofAttempt | null>(null);
-  const elegiveis = (data ?? []).filter((d) => ["PENDENTE", "REJEITADO"].includes(d.status));
+  const elegiveis = data ?? [];
+  const selecionada = elegiveis.find((entrega) => entrega.id === entregaId);
+
+  function trocarEntrega(proxima: string, navegar?: () => void) {
+    if ((foto || recebedor.trim() || preparando) &&
+        !window.confirm("Descartar o preenchimento desta entrega e continuar?")) return;
+    setEntregaId(proxima);
+    setFoto(null);
+    setCapturadaEm(null);
+    setRecebedor("");
+    setErro(null);
+    setFormKey((key) => key + 1);
+    navegar?.();
+  }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!entregaId) return setErro("Escolha a entrega.");
+    if (upload.current || preparando) return;
+    if (!selecionada) return setErro("Escolha a entrega.");
     if (!foto || !capturadaEm) return setErro("Revise o recorte e confirme a foto do comprovante.");
     if (!recebedor.trim()) return setErro("Informe o nome de quem recebeu.");
     const problema = validarFoto(foto);
@@ -63,6 +81,8 @@ export default function CapturePage({ onNavigate }: { onNavigate: (view: View) =
     tentativa.current = operation;
     setErro(null);
     setEnviando(true);
+    const controller = new AbortController();
+    upload.current = controller;
     try {
       await sendProof({
         deliveryId: operation.deliveryId,
@@ -70,7 +90,7 @@ export default function CapturePage({ onNavigate }: { onNavigate: (view: View) =
         receiverName: operation.receiverName,
         capturedAt: operation.capturedAt,
         idempotencyKey: operation.key,
-      });
+      }, { signal: controller.signal, onWaking: setAcordando });
       tentativa.current = null;
       setSucesso("Comprovante enviado com sucesso.");
       setEntregaId("");
@@ -78,13 +98,14 @@ export default function CapturePage({ onNavigate }: { onNavigate: (view: View) =
       setCapturadaEm(null);
       setRecebedor("");
       setFormKey((k) => k + 1);
-      reload();
+      firstPage();
     } catch (e: unknown) {
       if (tentativa.current === operation && e instanceof ApiError) {
         operation.uncertain = e.status === 0 || e.status >= 500;
       }
       setErro(mensagemDoErro(e));
     } finally {
+      upload.current = null;
       setEnviando(false);
     }
   };
@@ -103,10 +124,17 @@ export default function CapturePage({ onNavigate }: { onNavigate: (view: View) =
         </div>
       </section>
 
+      <div className="form-actions" role="group" aria-label="Status da entrega">
+        <button type="button" className="button secondary" aria-pressed={status === "PENDENTE"} disabled={enviando}
+          onClick={() => { if (status !== "PENDENTE") trocarEntrega("", () => setStatus("PENDENTE")); }}>Pendentes</button>
+        <button type="button" className="button secondary" aria-pressed={status === "REJEITADO"} disabled={enviando}
+          onClick={() => { if (status !== "REJEITADO") trocarEntrega("", () => setStatus("REJEITADO")); }}>Rejeitadas</button>
+      </div>
+      {sucesso && <div className="alert success" role="status">✓ {sucesso}</div>}
       {loading && <StateMessage kind="loading" message="Carregando entregas..." />}
       {!loading && error && <StateMessage kind="error" message={error} onRetry={reload} />}
       {!loading && !error && data && elegiveis.length === 0 && (
-        <StateMessage kind="empty" message="Não há entregas pendentes ou rejeitadas nesta página."
+        <StateMessage kind="empty" message={status === "PENDENTE" ? "Não há entregas pendentes." : "Não há entregas rejeitadas."}
           actionLabel={role === "admin" ? "Importar XML" : "Ver entregas"}
           onAction={() => onNavigate(role === "admin" ? "importar" : "entregas")} />
       )}
@@ -114,7 +142,7 @@ export default function CapturePage({ onNavigate }: { onNavigate: (view: View) =
       {!loading && !error && elegiveis.length > 0 && (
         <form key={formKey} className="panel form-panel proof-form" onSubmit={handleSubmit} noValidate>
           <label htmlFor="entrega">Entrega</label>
-          <select id="entrega" value={entregaId} disabled={enviando} onChange={(e) => setEntregaId(e.target.value)}>
+          <select id="entrega" value={entregaId} disabled={enviando} onChange={(e) => trocarEntrega(e.target.value)}>
             <option value="">Selecione a entrega...</option>
             {elegiveis.map((d) => (
               <option key={d.id} value={d.id}>
@@ -123,7 +151,10 @@ export default function CapturePage({ onNavigate }: { onNavigate: (view: View) =
             ))}
           </select>
 
-          <ProofPhotoCapture disabled={enviando} onChange={(photo) => {
+          {selecionada?.rejectionReason && (
+            <div className="alert error"><strong>Motivo da rejeição</strong><p>{selecionada.rejectionReason}</p></div>
+          )}
+          <ProofPhotoCapture disabled={enviando || !selecionada} onBusyChange={setPreparando} onChange={(photo) => {
             setFoto(photo?.file ?? null);
             setCapturadaEm(photo?.capturedAt ?? null);
             setErro(null);
@@ -137,20 +168,19 @@ export default function CapturePage({ onNavigate }: { onNavigate: (view: View) =
           {tentativa.current?.uncertain && <p className="hint">A tentativa anterior pode ter sido salva. Reenvie exatamente os mesmos dados para usar a mesma chave de idempotência.</p>}
 
           {erro && <div className="alert error" role="alert"><span aria-hidden="true">✕</span> {erro}</div>}
-          {sucesso && <div className="alert success" role="status"><span aria-hidden="true">✓</span> {sucesso}</div>}
-
           <div className="form-actions">
-            <button type="submit" className="button primary" disabled={enviando || !foto}>
-              {enviando ? "Enviando..." : isSameAttempt ? "Tentar de novo" : "Enviar comprovante"}
+            <button type="submit" className="button primary" disabled={enviando || preparando || !foto || !selecionada}>
+              {acordando ? "Acordando servidor..." : enviando ? "Enviando..." : isSameAttempt ? "Tentar de novo" : "Enviar comprovante"}
             </button>
+            {enviando && <button type="button" className="button secondary" onClick={() => upload.current?.abort()}>Cancelar envio</button>}
           </div>
         </form>
       )}
       <DeliveryPagination
         page={pagination.page}
         disabled={loading || enviando}
-        previous={pagination.previous && (() => { setEntregaId(""); pagination.previous?.(); })}
-        next={pagination.next && (() => { setEntregaId(""); pagination.next?.(); })}
+        previous={pagination.previous && (() => trocarEntrega("", pagination.previous))}
+        next={pagination.next && (() => trocarEntrega("", pagination.next))}
       />
     </>
   );

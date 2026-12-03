@@ -2,12 +2,14 @@ import { useCallback, useState } from "react";
 import { listDeliveries, type DeliveryStatus } from "../api/deliveries.ts";
 import { useAsyncData } from "./useAsyncData.ts";
 
-export function useDeliveryPages(status?: DeliveryStatus) {
-  const [cursors, setCursors] = useState<Array<string | null>>([null]);
+export function useDeliveryPages(status?: DeliveryStatus, loadPage = listDeliveries) {
+  const [filter, setFilter] = useState<{ status?: DeliveryStatus; cursors: Array<string | null> }>({ status, cursors: [null] });
+  const cursors = filter.status === status ? filter.cursors : [null];
+  if (filter.status !== status) setFilter({ status, cursors });
   const cursor = cursors[cursors.length - 1];
-  const load = useCallback(async () => ({ cursor, ...await listDeliveries(cursor, status) }), [cursor, status]);
+  const load = useCallback(async () => ({ cursor, status, ...await loadPage(cursor, status) }), [cursor, status, loadPage]);
   const { data, error, loading, reload } = useAsyncData(load);
-  const page = data?.cursor === cursor ? data : null;
+  const page = data?.cursor === cursor && data.status === status ? data : null;
   const nextCursor = page?.nextCursor;
 
   return {
@@ -16,13 +18,13 @@ export function useDeliveryPages(status?: DeliveryStatus) {
     loading: loading || (!error && !page),
     reload,
     firstPage() {
-      setCursors([null]);
+      setFilter({ status, cursors: [null] });
       reload();
     },
     pagination: {
       page: cursors.length,
-      previous: cursors.length > 1 ? () => setCursors(current => current === cursors ? current.slice(0, -1) : current) : undefined,
-      next: nextCursor ? () => setCursors(current => current === cursors ? [...current, nextCursor] : current) : undefined,
+      previous: cursors.length > 1 ? () => setFilter(current => current === filter ? { status, cursors: cursors.slice(0, -1) } : current) : undefined,
+      next: nextCursor ? () => setFilter(current => current === filter ? { status, cursors: [...cursors, nextCursor] } : current) : undefined,
     },
   };
 }
