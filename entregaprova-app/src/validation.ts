@@ -1,4 +1,4 @@
-import { MAX_PHOTO_MB, MAX_XML_MB, PHOTO_TYPES } from "./config.ts";
+import { MAX_ORIGINAL_PHOTO_MIB, MAX_PROOF_BYTES, MAX_XML_MB, PHOTO_TYPES } from "./config.ts";
 
 const MB = 1024 * 1024;
 
@@ -14,13 +14,18 @@ export function validarXml(file: File): string | null {
   return null;
 }
 
+export function validarFotoOriginal(file: File): string | null {
+  if (!file.size) return "A foto está vazia.";
+  if (file.type && !file.type.startsWith("image/")) return "Escolha um arquivo de imagem.";
+  if (file.size > MAX_ORIGINAL_PHOTO_MIB * MB) return "Escolha uma imagem de até 25 MiB.";
+  return null;
+}
+
 export function validarFoto(file: File): string | null {
   if (!PHOTO_TYPES.includes(file.type)) {
     return "Poxa! Sua foto não foi aceita :( Use uma imagem JPG ou PNG.";
   }
   if (file.size === 0) return "A foto está vazia.";
-  if (file.size > MAX_PHOTO_MB * MB) {
-    return `Foto grande demais: o limite é ${MAX_PHOTO_MB} MB.`;
-  }
+  if (file.size > MAX_PROOF_BYTES) return "O comprovante deve ter até 300.000 bytes.";
   return null;
 }

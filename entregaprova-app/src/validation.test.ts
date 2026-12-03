@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validarFoto, validarXml } from "./validation.ts";
+import { validarFoto, validarFotoOriginal, validarXml } from "./validation.ts";
 
 const MB = 1024 * 1024;
 const arquivo = (nome: string, bytes: number, tipo = "") =>
@@ -41,8 +41,14 @@ describe("validarFoto (US-02)", () => {
     expect(validarFoto(arquivo("a.jpg", 0, "image/jpeg"))).toBe("A foto está vazia.");
   });
 
-  it("BVA: aceita exatamente 5 MiB e rejeita 5 MiB + 1 byte", () => {
-    expect(validarFoto(arquivo("a.jpg", 5 * MB, "image/jpeg"))).toBeNull();
-    expect(validarFoto(arquivo("a.jpg", 5 * MB + 1, "image/jpeg"))).toContain("limite é 5 MB");
+  it("aceita exatamente 300.000 bytes e rejeita 1 byte a mais", () => {
+    expect(validarFoto(arquivo("a.jpg", 300_000, "image/jpeg"))).toBeNull();
+    expect(validarFoto(arquivo("a.jpg", 300_001, "image/jpeg"))).toContain("300.000 bytes");
+  });
+
+  it("aceita fotos nativas maiores que 5 MiB até o limite do original", () => {
+    expect(validarFotoOriginal(arquivo("a.jpg", 6 * MB, "image/jpeg"))).toBeNull();
+    expect(validarFotoOriginal(arquivo("a.jpg", 25 * MB, "image/jpeg"))).toBeNull();
+    expect(validarFotoOriginal(arquivo("a.jpg", 25 * MB + 1, "image/jpeg"))).toContain("25 MiB");
   });
 });
