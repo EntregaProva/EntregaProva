@@ -7,33 +7,67 @@ App Expo para Android com a identidade visual do EntregaProva. A jornada inicial
 3. Confira a foto e o nome sugerido. O nome pode ser digitado ou corrigido a qualquer momento antes do envio.
 4. Envie o comprovante. A entrega passa a aguardar conferência.
 
-O ML Kit lê a foto no Android e procura um nome junto ao rótulo do recebedor. A precisão depende da legibilidade do canhoto, especialmente de texto manuscrito. O envio usa a API existente e exige conexão.
+O ML Kit lê a foto original no Android e procura um nome junto ao rótulo do recebedor. A precisão depende da legibilidade do canhoto, especialmente de texto manuscrito. Antes do envio, o app converte a imagem para JPEG e valida o tamanho de até 300.000 bytes. Se não couber, o app pede outra foto. O envio usa a API existente e exige conexão. Quando a API informar que o upload está em andamento ou que a reserva mudou, use **Tentar novamente** para reenviar o mesmo comprovante com a mesma chave de idempotência.
 
 ## Desenvolvimento
 
-Na pasta `mobile`, use Node.js 22 LTS, JDK 21 e o Android SDK. Configure `ANDROID_HOME` para o SDK.
+Use Node.js 22 LTS (22.13 ou posterior), JDK 21 e Android SDK com a plataforma 37, Build Tools 37.0.0, Platform Tools, NDK 27.1.12297006 e CMake 3.22.1. No PowerShell, configure `ANDROID_HOME` com o caminho do SDK. O exemplo usa o caminho padrão do Android Studio no Windows.
 
 ```powershell
+$env:ANDROID_HOME = "$env:LOCALAPPDATA/Android/Sdk"
 npm ci
 npm run android
 ```
 
-O comando usa um aparelho Android com depuração USB ou um emulador. A leitura do canhoto exige a build de desenvolvimento do projeto, pois o módulo nativo de OCR é incluído na compilação. Para ver o login e o layout no navegador, configure a chave pública do Firebase em `.env.local` e use `npm run web`.
+Execute os comandos na pasta `mobile`, com um aparelho Android que tenha a depuração USB autorizada ou com um emulador. O OCR usa um módulo nativo incluído na build de desenvolvimento e no APK. O Expo Go não inclui esse módulo. A prévia com `npm run web` serve para conferir o login e o layout, com a chave pública do Firebase configurada em `.env.local`.
 
-Por padrão, o app usa a API e a configuração pública do Firebase do EntregaProva. Para apontar para outro ambiente, copie `.env.example` para `.env.local`. Para usar o emulador do Auth, informe também a URL da API de teste e habilite o emulador na configuração do backend.
+Por padrão, o app usa a API e a configuração pública do Firebase do EntregaProva. Para outro ambiente, copie `.env.example` para `.env.local` e ajuste `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_FIREBASE_PROJECT_ID` e, quando necessário, `EXPO_PUBLIC_FIREBASE_API_KEY`. Essas variáveis são públicas e entram no bundle. O APK de teste em homologação deve ser compilado com a URL HTTPS e a configuração Firebase desse ambiente.
 
 ## APK local para teste
 
+Em Windows, prefira um caminho curto antes de instalar as dependências. O limite de 260 caracteres do Ninja pode interromper o build a partir da pasta normal do repositório. Para criar uma cópia limpa da revisão atual, execute na raiz do repositório, usando um diretório ainda inexistente em `C:`.
+
 ```powershell
+New-Item -ItemType Directory -Path C:\epm -ErrorAction Stop
+git archive --format=zip -o C:/epm/mobile.zip HEAD -- mobile
+Expand-Archive -LiteralPath C:\epm\mobile.zip -DestinationPath C:\epm
+Set-Location C:\epm\mobile
+```
+
+Na pasta `mobile` escolhida, configure `.env.local` antes do build caso use homologação e execute:
+
+```powershell
+$env:ANDROID_HOME = "$env:LOCALAPPDATA/Android/Sdk"
 npm ci
 npx expo prebuild --platform android --no-install
 Set-Location android
 .\gradlew.bat :app:assembleRelease -PreactNativeArchitectures=arm64-v8a
+& "$env:ANDROID_HOME/platform-tools/adb.exe" install .\app\build\outputs\apk\release\app-release.apk
 ```
 
-O APK em `android/app/build/outputs/apk/release/app-release.apk` tem o JavaScript embarcado e usa a assinatura de teste gerada pelo projeto Android. O comando gera um APK para celulares Android ARM de 64 bits. Para um emulador x86-64, use `-PreactNativeArchitectures=x86_64`.
+O APK em `android/app/build/outputs/apk/release/app-release.apk` tem o JavaScript embarcado e usa a assinatura de teste gerada pelo projeto Android. Destina-se a instalação nova em aparelhos ARM64 com Android 7.0 (API 24) ou superior. Para um emulador x86-64, use `-PreactNativeArchitectures=x86_64`. Em um aparelho sem depuração USB, transfira o APK e abra-o pelo gerenciador de arquivos do Android.
 
-Se o Ninja informar que um caminho excede 260 caracteres, compile a partir de uma cópia da pasta `mobile` em um caminho curto, como `C:\epm`. Rode os mesmos comandos nessa cópia para reinstalar as dependências e gerar o projeto Android.
+## Teste com Firebase Emulator
+
+Use uma build de desenvolvimento e o backend local com Auth, Firestore e Storage emulados no projeto `demo-entregaprova`. O seed do backend cria as contas de teste. Importe uma NF-e fictícia com o operador de teste e atribua-a ao motorista de teste antes de abrir o app.
+
+Para usar USB com `adb reverse`, coloque em `.env.local` na pasta `mobile`:
+
+```dotenv
+EXPO_PUBLIC_FIREBASE_PROJECT_ID=demo-entregaprova
+EXPO_PUBLIC_API_URL=http://127.0.0.1:3000
+EXPO_PUBLIC_AUTH_EMULATOR_URL=http://127.0.0.1:9099
+```
+
+```powershell
+$adb = "$env:ANDROID_HOME/platform-tools/adb.exe"
+& $adb reverse tcp:3000 tcp:3000
+& $adb reverse tcp:9099 tcp:9099
+& $adb reverse tcp:8081 tcp:8081
+npm run android
+```
+
+`EXPO_PUBLIC_AUTH_EMULATOR_URL` só é usado em desenvolvimento. Confira o login e a restauração da sessão, a permissão de câmera, a sugestão do nome em um canhoto fictício impresso, a correção do campo e a confirmação do envio na entrega.
 
 ## Verificações
 
