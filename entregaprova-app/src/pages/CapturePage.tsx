@@ -1,119 +1,73 @@
-import { useRef, useState, type FormEvent } from "react";
-import { sendProof } from "../api/deliveries.ts";
-import { ApiError, mensagemDoErro } from "../api/client.ts";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { ApiError } from "../api/client.ts";
+import { listDeliveries, type Delivery, type DeliveryStatus } from "../api/deliveries.ts";
+import type { RoleSession } from "../auth/roleSession.ts";
+import DeliveryPagination from "../components/DeliveryPagination.tsx";
+import ProofPhotoCapture, { type CapturedPhoto } from "../components/ProofPhotoCapture.tsx";
+import StateMessage from "../components/StateMessage.tsx";
 import { formatarDataHora, novaChaveDeIdempotencia } from "../format.ts";
 import { useDeliveryPages } from "../hooks/useDeliveryPages.ts";
-import DeliveryPagination from "../components/DeliveryPagination.tsx";
+import { enqueueProof, readDeliveryPage, readDraft, saveDeliveryPage, saveDraft, type ProofDraft } from "../offline/proofStore.ts";
+import type { ProofQueue } from "../offline/useProofQueue.ts";
 import { infoDoStatus } from "../status.ts";
 import { validarFoto } from "../validation.ts";
-import StateMessage from "../components/StateMessage.tsx";
-import ProofPhotoCapture from "../components/ProofPhotoCapture.tsx";
-import { useAuth } from "../auth/useAuth.ts";
 import type { View } from "../views.ts";
 
-interface ProofAttempt {
-  deliveryId: string;
-  photo: File;
-  receiverName: string;
-  capturedAt: string;
-  key: string;
-  uncertain: boolean;
-}
+type CaptureStatus = "PENDENTE" | "REJEITADO";
 
-export default function CapturePage({ onNavigate }: { onNavigate: (view: View) => void }) {
-  const [status, setStatus] = useState<"PENDENTE" | "REJEITADO">("PENDENTE");
-  const { data, error, loading, reload, firstPage, pagination } = useDeliveryPages(status);
-  const { role } = useAuth();
-  const [entregaId, setEntregaId] = useState("");
-  const [foto, setFoto] = useState<File | null>(null);
-  const [capturadaEm, setCapturadaEm] = useState<string | null>(null);
-  const [recebedor, setRecebedor] = useState("");
-  const [erro, setErro] = useState<string | null>(null);
-  const [sucesso, setSucesso] = useState<string | null>(null);
-  const [enviando, setEnviando] = useState(false);
-  const [formKey, setFormKey] = useState(0);
-  const [preparando, setPreparando] = useState(false);
-  const [acordando, setAcordando] = useState(false);
-  const upload = useRef<AbortController | null>(null);
-  const tentativa = useRef<ProofAttempt | null>(null);
-  const elegiveis = data ?? [];
-  const selecionada = elegiveis.find((entrega) => entrega.id === entregaId);
+export default function CapturePage({ onNavigate, session, queue }: {
+  onNavigate: (view: View) => void;
+  session: RoleSession;
+  queue: ProofQueue;
+}) {
+  const [status, setStatus] = useState<CaptureStatus>("PENDENTE");
+  const [selected, setSelected] = useState<Delivery | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [sentNotice, setSentNotice] = useState(false);
+  const dirty = useRef(false);
+  const saving = useRef(false);
+  const online = useRef(queue.online);
 
-  function trocarEntrega(proxima: string, navegar?: () => void) {
-    if ((foto || recebedor.trim() || preparando) &&
-        !window.confirm("Descartar o preenchimento desta entrega e continuar?")) return;
-    setEntregaId(proxima);
-    setFoto(null);
-    setCapturadaEm(null);
-    setRecebedor("");
-    setErro(null);
-    setFormKey((key) => key + 1);
-    navegar?.();
+  const load = useCallback(async (cursor: string | null, filter?: DeliveryStatus) => {
+    if (!filter) return listDeliveries(cursor);
+    try {
+      const page = await listDeliveries(cursor, filter);
+      await saveDeliveryPage(session, filter, cursor, page).catch(() => undefined);
+      return page;
+    } catch (error) {
+      if (!(error instanceof ApiError && (error.status === 0 || error.status >= 500))) throw error;
+      const cached = await readDeliveryPage(session, filter, cursor).catch(() => undefined);
+      if (cached) return { items: cached.items, nextCursor: cached.nextCursor, cachedAt: cached.updatedAt };
+      if (!navigator.onLine) {
+        throw new ApiError(0, "Conecte-se para sincronizar as entregas desta lista antes de capturar offline.");
+      }
+      throw error;
+    }
+  }, [session]);
+
+  const { data, cachedAt, error, loading, reload, pagination } = useDeliveryPages(status, load);
+  const eligible = data ?? [];
+  const notifyDirty = useCallback((value: boolean) => { dirty.current = value; }, []);
+  const notifySaving = useCallback((value: boolean) => { saving.current = value; }, []);
+
+  useEffect(() => {
+    if (queue.online !== online.current || queue.sent) reload();
+    online.current = queue.online;
+  }, [queue.online, queue.sent, reload]);
+
+  useEffect(() => { if (queue.sent) setSentNotice(true); }, [queue.sent]);
+
+  function changeDelivery(next: Delivery | null, navigate?: () => void) {
+    if (saving.current) return;
+    if (dirty.current && !window.confirm("Trocar de entrega ou página? Os dados já salvos ficam no rascunho da entrega atual.")) return;
+    dirty.current = false;
+    setSelected(next);
+    setSaved(false);
+    setSentNotice(false);
+    navigate?.();
   }
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (upload.current || preparando) return;
-    if (!selecionada) return setErro("Escolha a entrega.");
-    if (!foto || !capturadaEm) return setErro("Revise o recorte e confirme a foto do comprovante.");
-    if (!recebedor.trim()) return setErro("Informe o nome de quem recebeu.");
-    const problema = validarFoto(foto);
-    if (problema) return setErro(problema);
-
-    const previous = tentativa.current;
-    const sameOperation = Boolean(previous && previous.deliveryId === entregaId && previous.photo === foto &&
-      previous.receiverName === recebedor.trim() && previous.capturedAt === capturadaEm);
-    if (!sameOperation && previous?.uncertain) {
-      const confirmed = window.confirm(
-        "O resultado do envio anterior é incerto. Se ele foi salvo, esta será uma nova operação. Deseja continuar com os dados atuais?",
-      );
-      if (!confirmed) return;
-    }
-
-    const operation: ProofAttempt = sameOperation && previous ? previous : {
-      deliveryId: entregaId,
-      photo: foto,
-      receiverName: recebedor.trim(),
-      capturedAt: capturadaEm,
-      key: novaChaveDeIdempotencia(),
-      uncertain: false,
-    };
-    tentativa.current = operation;
-    setErro(null);
-    setEnviando(true);
-    const controller = new AbortController();
-    upload.current = controller;
-    try {
-      await sendProof({
-        deliveryId: operation.deliveryId,
-        photo: operation.photo,
-        receiverName: operation.receiverName,
-        capturedAt: operation.capturedAt,
-        idempotencyKey: operation.key,
-      }, { signal: controller.signal, onWaking: setAcordando });
-      tentativa.current = null;
-      setSucesso("Comprovante enviado com sucesso.");
-      setEntregaId("");
-      setFoto(null);
-      setCapturadaEm(null);
-      setRecebedor("");
-      setFormKey((k) => k + 1);
-      firstPage();
-    } catch (e: unknown) {
-      if (tentativa.current === operation && e instanceof ApiError) {
-        operation.uncertain = e.status === 0 || e.status >= 500;
-      }
-      setErro(mensagemDoErro(e));
-    } finally {
-      upload.current = null;
-      setEnviando(false);
-    }
-  };
-
-  const isSameAttempt = Boolean(tentativa.current && foto && capturadaEm &&
-    tentativa.current.deliveryId === entregaId && tentativa.current.photo === foto &&
-    tentativa.current.receiverName === recebedor.trim() && tentativa.current.capturedAt === capturadaEm);
-
+  const queued = queue.entries.find((entry) => entry.deliveryId === selected?.id);
   return (
     <>
       <section className="welcome">
@@ -125,63 +79,178 @@ export default function CapturePage({ onNavigate }: { onNavigate: (view: View) =
       </section>
 
       <div className="form-actions" role="group" aria-label="Status da entrega">
-        <button type="button" className="button secondary" aria-pressed={status === "PENDENTE"} disabled={enviando}
-          onClick={() => { if (status !== "PENDENTE") trocarEntrega("", () => setStatus("PENDENTE")); }}>Pendentes</button>
-        <button type="button" className="button secondary" aria-pressed={status === "REJEITADO"} disabled={enviando}
-          onClick={() => { if (status !== "REJEITADO") trocarEntrega("", () => setStatus("REJEITADO")); }}>Rejeitadas</button>
+        <button type="button" className="button secondary" aria-pressed={status === "PENDENTE"}
+          onClick={() => { if (status !== "PENDENTE") changeDelivery(null, () => setStatus("PENDENTE")); }}>Pendentes</button>
+        <button type="button" className="button secondary" aria-pressed={status === "REJEITADO"}
+          onClick={() => { if (status !== "REJEITADO") changeDelivery(null, () => setStatus("REJEITADO")); }}>Rejeitadas</button>
       </div>
-      {sucesso && <div className="alert success" role="status">✓ {sucesso}</div>}
+      {sentNotice ? <div className="alert success" role="status">✓ Comprovante enviado com sucesso.</div> :
+        saved && <div className="alert success" role="status">✓ Comprovante salvo na fila de envio deste dispositivo.</div>}
       {loading && <StateMessage kind="loading" message="Carregando entregas..." />}
       {!loading && error && <StateMessage kind="error" message={error} onRetry={reload} />}
-      {!loading && !error && data && elegiveis.length === 0 && (
-        <StateMessage kind="empty" message={status === "PENDENTE" ? "Não há entregas pendentes." : "Não há entregas rejeitadas."}
-          actionLabel={role === "admin" ? "Importar XML" : "Ver entregas"}
-          onAction={() => onNavigate(role === "admin" ? "importar" : "entregas")} />
+      {!loading && !error && cachedAt && (
+        <p className="hint">Lista salva no dispositivo em {formatarDataHora(new Date(cachedAt).toISOString())}.</p>
+      )}
+      {!loading && !error && data && !eligible.length && !selected && (
+        <StateMessage kind="empty"
+          message={pagination.previous ? "Não há entregas nesta página." :
+            status === "PENDENTE" ? "Não há entregas pendentes." : "Não há entregas rejeitadas."}
+          actionLabel={session.role === "admin" ? "Importar XML" : "Ver entregas"}
+          onAction={() => onNavigate(session.role === "admin" ? "importar" : "entregas")} />
       )}
 
-      {!loading && !error && elegiveis.length > 0 && (
-        <form key={formKey} className="panel form-panel proof-form" onSubmit={handleSubmit} noValidate>
+      {(eligible.length > 0 || selected) && (
+        <section className="panel form-panel proof-form" aria-label="Registrar comprovante">
           <label htmlFor="entrega">Entrega</label>
-          <select id="entrega" value={entregaId} disabled={enviando} onChange={(e) => trocarEntrega(e.target.value)}>
+          <select id="entrega" value={selected?.id ?? ""} disabled={loading}
+            onChange={(event) => changeDelivery(eligible.find(({ id }) => id === event.currentTarget.value) ?? null)}>
             <option value="">Selecione a entrega...</option>
-            {elegiveis.map((d) => (
-              <option key={d.id} value={d.id}>
-                NF-e {d.invoiceNumber} — {d.recipient} ({infoDoStatus(d.status).label})
+            {selected && !eligible.some((delivery) => delivery.id === selected.id) && (
+              <option value={selected.id}>NF-e {selected.invoiceNumber} — {selected.recipient}</option>
+            )}
+            {eligible.map((delivery) => (
+              <option key={delivery.id} value={delivery.id}>
+                NF-e {delivery.invoiceNumber} — {delivery.recipient} ({infoDoStatus(delivery.status).label})
               </option>
             ))}
           </select>
-
-          {selecionada?.rejectionReason && (
-            <div className="alert error"><strong>Motivo da rejeição</strong><p>{selecionada.rejectionReason}</p></div>
+          {selected?.rejectionReason && (
+            <div className="alert error"><strong>Motivo da rejeição</strong><p>{selected.rejectionReason}</p></div>
           )}
-          <ProofPhotoCapture disabled={enviando || !selecionada} onBusyChange={setPreparando} onChange={(photo) => {
-            setFoto(photo?.file ?? null);
-            setCapturadaEm(photo?.capturedAt ?? null);
-            setErro(null);
-            setSucesso(null);
-          }} />
-
-          <label htmlFor="recebedor">Nome de quem recebeu</label>
-          <input id="recebedor" type="text" autoComplete="off" value={recebedor} disabled={enviando} onChange={(e) => setRecebedor(e.target.value)} />
-
-          {capturadaEm && <p className="hint">Data e hora da captura: {formatarDataHora(capturadaEm)}</p>}
-          {tentativa.current?.uncertain && <p className="hint">A tentativa anterior pode ter sido salva. Reenvie exatamente os mesmos dados para usar a mesma chave de idempotência.</p>}
-
-          {erro && <div className="alert error" role="alert"><span aria-hidden="true">✕</span> {erro}</div>}
-          <div className="form-actions">
-            <button type="submit" className="button primary" disabled={enviando || preparando || !foto || !selecionada}>
-              {acordando ? "Acordando servidor..." : enviando ? "Enviando..." : isSameAttempt ? "Tentar de novo" : "Enviar comprovante"}
-            </button>
-            {enviando && <button type="button" className="button secondary" onClick={() => upload.current?.abort()}>Cancelar envio</button>}
-          </div>
-        </form>
+          {selected && queued && (
+            <p role="status" className="hint">{queued.failure ?
+              "O envio desta entrega precisa de atenção. Consulte a fila de comprovantes." :
+              "O comprovante desta entrega está na fila de envio."}</p>
+          )}
+          {selected && !queued && (
+            <CaptureDraft key={selected.id} delivery={selected} session={session} online={queue.online} onDirty={notifyDirty} onSaving={notifySaving}
+              onStored={() => {
+                dirty.current = false;
+                setSelected(null);
+                setSaved(true);
+                setSentNotice(false);
+                queue.changed();
+              }} />
+          )}
+        </section>
       )}
       <DeliveryPagination
         page={pagination.page}
-        disabled={loading || enviando}
-        previous={pagination.previous && (() => trocarEntrega("", pagination.previous))}
-        next={pagination.next && (() => trocarEntrega("", pagination.next))}
+        disabled={loading}
+        previous={pagination.previous && (() => changeDelivery(null, pagination.previous))}
+        next={pagination.next && (() => changeDelivery(null, pagination.next))}
       />
     </>
+  );
+}
+
+function CaptureDraft({ delivery, session, online, onDirty, onSaving, onStored }: {
+  delivery: Delivery;
+  session: RoleSession;
+  online: boolean;
+  onDirty: (dirty: boolean) => void;
+  onSaving: (saving: boolean) => void;
+  onStored: () => void;
+}) {
+  const [draft, setDraft] = useState<{ photo: CapturedPhoto | null; receiverName: string }>();
+  const latestDraft = useRef<typeof draft>();
+  const [error, setError] = useState<string>();
+  const [storageError, setStorageError] = useState<string>();
+  const [preparing, setPreparing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const submitting = useRef(false);
+  const pendingWrite = useRef(0);
+
+  useEffect(() => {
+    let active = true;
+    void readDraft(session, delivery.id).then((stored) => {
+      if (!active) return;
+      const photo = stored?.photo && stored.capturedAt ? {
+        file: new File([stored.photo], stored.fileName ?? "canhoto.jpg", { type: stored.photo.type }),
+        capturedAt: stored.capturedAt,
+      } : null;
+      latestDraft.current = { photo, receiverName: stored?.receiverName ?? "" };
+      setDraft(latestDraft.current);
+    }, () => {
+      if (!active) return;
+      setStorageError("Não foi possível recuperar o rascunho salvo.");
+      latestDraft.current = { photo: null, receiverName: "" };
+      setDraft(latestDraft.current);
+    });
+    return () => { active = false; pendingWrite.current += 1; };
+  }, [delivery.id, session]);
+
+  useEffect(() => {
+    onDirty(Boolean(draft?.photo || draft?.receiverName.trim() || preparing || saving));
+    return () => onDirty(false);
+  }, [draft, preparing, saving, onDirty]);
+
+  function update(next: NonNullable<typeof draft>) {
+    latestDraft.current = next;
+    setDraft(next);
+    setError(undefined);
+    const data: ProofDraft = {
+      deliveryId: delivery.id, receiverName: next.receiverName, photo: next.photo?.file ?? null,
+      capturedAt: next.photo?.capturedAt ?? null, fileName: next.photo?.file.name ?? null,
+    };
+    const write = ++pendingWrite.current;
+    void saveDraft(session, data).then(() => {
+      if (pendingWrite.current === write) setStorageError(undefined);
+    }, () => {
+      if (pendingWrite.current === write) {
+        setStorageError("O rascunho não foi salvo neste dispositivo. Mantenha esta tela aberta para tentar novamente.");
+      }
+    });
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!draft || submitting.current || preparing) return;
+    if (!draft.photo) return setError("Capture a foto do comprovante.");
+    const receiverName = draft.receiverName.trim();
+    if (!receiverName) return setError("Informe o nome de quem recebeu.");
+    const invalid = validarFoto(draft.photo.file);
+    if (invalid) return setError(invalid);
+    submitting.current = true;
+    onSaving(true);
+    setSaving(true);
+    setError(undefined);
+    try {
+      const queued = await enqueueProof(session, {
+        deliveryId: delivery.id, invoiceNumber: delivery.invoiceNumber, receiverName,
+        photo: draft.photo.file, capturedAt: draft.photo.capturedAt, idempotencyKey: novaChaveDeIdempotencia(),
+      });
+      if (!queued) {
+        setError("Esta entrega já tem um comprovante na fila.");
+        return;
+      }
+      onStored();
+    } catch {
+      setError("Não foi possível salvar o comprovante na fila. Verifique o espaço do dispositivo e tente de novo.");
+    } finally {
+      submitting.current = false;
+      onSaving(false);
+      setSaving(false);
+    }
+  }
+
+  if (!draft) return <StateMessage kind="loading" message="Verificando rascunho..." />;
+
+  return (
+    <form onSubmit={(event) => void submit(event)} noValidate>
+      <ProofPhotoCapture disabled={saving} initialPhoto={draft.photo} onBusyChange={setPreparing}
+        onChange={(photo) => { if (latestDraft.current) update({ ...latestDraft.current, photo }); }} />
+      <label htmlFor="recebedor">Nome de quem recebeu</label>
+      <input id="recebedor" type="text" autoComplete="off" value={draft.receiverName} maxLength={200} disabled={saving}
+        onChange={(event) => update({ ...draft, receiverName: event.currentTarget.value })} />
+      {draft.photo && <p className="hint">Data e hora da captura: {formatarDataHora(draft.photo.capturedAt)}</p>}
+      {storageError && <div className="alert error" role="alert">{storageError}</div>}
+      {error && <div className="alert error" role="alert">{error}</div>}
+      <div className="form-actions">
+        <button type="submit" className="button primary" disabled={saving || preparing || !draft.photo}>
+          {saving ? "Salvando..." : online ? "Enviar comprovante" : "Salvar para enviar quando voltar o sinal"}
+        </button>
+      </div>
+    </form>
   );
 }

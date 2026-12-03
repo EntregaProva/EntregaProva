@@ -123,7 +123,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}, options:
     } catch (error) {
       signal.throwIfAborted();
       if (error instanceof ApiError) throw error;
-      if (error && typeof error === "object" && "code" in error && error.code === "auth/network-request-failed") {
+      if (error && typeof error === "object" && "code" in error && (error.code === "auth/network-request-failed" || error.code === "auth/timeout")) {
         throw new ApiError(0, "Não foi possível conectar para verificar a sessão.");
       }
       throw new ApiError(401, MENSAGEM_POR_STATUS[401]);
@@ -133,7 +133,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}, options:
   try {
     signal.throwIfAborted();
     if (globalThis.navigator?.onLine === false) throw new ApiError(0, "Sem conexão com a internet.");
-    await authorize(false);
+    await authorize(Boolean(options.session));
     while (true) {
       signal.throwIfAborted();
       if (user !== auth.currentUser) throw new ApiError(401, MENSAGEM_POR_STATUS[401]);

@@ -2,7 +2,9 @@ import { useCallback, useState } from "react";
 import { listDeliveries, type DeliveryStatus } from "../api/deliveries.ts";
 import { useAsyncData } from "./useAsyncData.ts";
 
-export function useDeliveryPages(status?: DeliveryStatus, loadPage = listDeliveries) {
+export function useDeliveryPages(status?: DeliveryStatus,
+  loadPage: ((cursor: string | null, status?: DeliveryStatus) =>
+    Promise<Awaited<ReturnType<typeof listDeliveries>> & { cachedAt?: number }>) = listDeliveries) {
   const [filter, setFilter] = useState<{ status?: DeliveryStatus; cursors: Array<string | null> }>({ status, cursors: [null] });
   const cursors = filter.status === status ? filter.cursors : [null];
   if (filter.status !== status) setFilter({ status, cursors });
@@ -14,6 +16,7 @@ export function useDeliveryPages(status?: DeliveryStatus, loadPage = listDeliver
 
   return {
     data: page?.items ?? null,
+    cachedAt: page?.cachedAt,
     error,
     loading: loading || (!error && !page),
     reload,

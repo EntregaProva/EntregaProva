@@ -1,65 +1,110 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { getIdTokenResult, onAuthStateChanged, signInWithEmailAndPassword, signOut as fbSignOut, type User } from "firebase/auth";
 import { auth, firebaseConfigError } from "../firebase.ts";
 import { AuthContext, type AuthContextValue } from "./useAuth.ts";
+import { readSessionSnapshot, sessionFromClaims, writeSessionSnapshot, type RoleSession } from "./roleSession.ts";
 
-type Role = AuthContextValue["role"];
-type RoleCheck = { role: Role; issue: string | null };
+const project = auth.app.options.projectId ?? auth.app.name;
 
-async function readRole(user: User, refresh = false): Promise<RoleCheck> {
+type RoleCheck = { session: RoleSession | null; issue: string | null };
+
+async function checkRole(user: User, refresh: boolean): Promise<RoleCheck> {
   const { claims } = await getIdTokenResult(user, refresh);
-  const value = claims.role;
-  const tenantId = claims.tenantId;
-  if (value === undefined || value === null) return { role: null, issue: null };
-  if (value !== "admin" && value !== "operator" && value !== "driver") {
-    return { role: null, issue: "Sua conta não tem um papel aceito pela API. Use admin, operator ou driver; no emulador, recrie as contas com npm run seed." };
-  }
-  if (typeof tenantId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(tenantId)) {
-    return { role: null, issue: "Sua conta não tem a claim tenantId válida exigida pela API. Atualize as claims do backend e entre novamente." };
-  }
-  return { role: value, issue: null };
+  const session = sessionFromClaims(user.uid, claims);
+  return {
+    session,
+    issue: !session && claims.role != null ? "Sua conta está sem as permissões necessárias. Fale com o responsável pela empresa." : null,
+  };
+}
+
+function isNetworkFailure(error: unknown) {
+  return !navigator.onLine || (error && typeof error === "object" && "code" in error && error.code === "auth/network-request-failed");
 }
 
 export default function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [role, setRole] = useState<Role>(null);
+  const [session, setSession] = useState<RoleSession | null>(null);
   const [authIssue, setAuthIssue] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const accept = useCallback((active: User, result: RoleCheck) => {
+    writeSessionSnapshot(project, active.uid, result.session);
+    setSession((current) => {
+      const next = result.session;
+      return next && current?.uid === next.uid && current.tenantId === next.tenantId && current.role === next.role ? current : next;
+    });
+    setAuthIssue(result.issue);
+  }, []);
+
   useEffect(() => {
     let requestId = 0;
-    return onAuthStateChanged(auth, async (u) => {
-      const currentRequest = ++requestId;
-      setUser(u);
-      setRole(null);
-      setAuthIssue(null);
-      if (!u) {
+    const load = async (active: User, useSnapshot: boolean) => {
+      const request = ++requestId;
+      const current = () => request === requestId && auth.currentUser === active;
+      let confirmed = false;
+      const snapshot = readSessionSnapshot(project, active.uid);
+      if (useSnapshot && !navigator.onLine && snapshot) {
+        setSession(snapshot);
+        setLoading(false);
+      }
+      try {
+        const result = await checkRole(active, false);
+        if (!current()) return;
+        accept(active, result);
+        confirmed = !!result.session;
+        if (confirmed || !navigator.onLine || result.issue) setLoading(false);
+      } catch (error) {
+        if (!current()) return;
+        if (isNetworkFailure(error) && snapshot) {
+          setSession(snapshot);
+          setAuthIssue(null);
+          confirmed = true;
+          setLoading(false);
+        } else if (!isNetworkFailure(error)) {
+          accept(active, { session: null, issue: "Não foi possível verificar sua sessão. Entre novamente." });
+        }
+      }
+      if (!navigator.onLine) {
+        if (!confirmed && !snapshot) setAuthIssue("Conecte-se à internet para verificar as permissões desta conta.");
         setLoading(false);
         return;
       }
-      setLoading(true);
       try {
-        // Force refresh so new accounts can receive claims just added by the registration flow or emulator seed.
-        const result = await readRole(u, true);
-        if (currentRequest === requestId) {
-          setRole(result.role);
-          setAuthIssue(result.issue);
-        }
-      } catch {
-        if (currentRequest === requestId) {
-          setRole(null);
-          setAuthIssue("Não foi possível ler as permissões da sua conta. Tente sair e entrar novamente.");
+        const result = await checkRole(active, true);
+        if (current()) accept(active, result);
+      } catch (error) {
+        if (!current()) return;
+        if (!isNetworkFailure(error)) {
+          accept(active, { session: null, issue: "Não foi possível verificar sua sessão. Entre novamente." });
+        } else if (!confirmed) {
+          setAuthIssue("Não foi possível verificar as permissões. Tente novamente quando a conexão voltar.");
         }
       } finally {
-        if (currentRequest === requestId) setLoading(false);
+        if (current()) setLoading(false);
       }
+    };
+    const unsubscribe = onAuthStateChanged(auth, (active) => {
+      ++requestId;
+      setUser(active);
+      setSession(null);
+      setAuthIssue(null);
+      setLoading(Boolean(active));
+      if (active) void load(active, true);
     });
-  }, []);
+    const reconnect = () => { if (auth.currentUser) void load(auth.currentUser, false); };
+    window.addEventListener("online", reconnect);
+    return () => {
+      ++requestId;
+      unsubscribe();
+      window.removeEventListener("online", reconnect);
+    };
+  }, [accept]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
-      role,
+      role: session?.role ?? null,
+      session,
       authIssue,
       loading,
       signIn: async (email, password) => {
@@ -69,15 +114,11 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
       signOut: () => fbSignOut(auth),
       refreshRole: async () => {
         if (!user) return;
-        const result = await readRole(user, true);
-        if (auth.currentUser === user) {
-          setRole(result.role);
-          setAuthIssue(result.issue);
-        }
+        const result = await checkRole(user, true);
+        if (auth.currentUser === user) accept(user, result);
       },
     }),
-    [user, role, authIssue, loading]
+    [user, session, authIssue, loading, accept]
   );
-
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

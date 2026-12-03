@@ -1,9 +1,11 @@
 import { createContext, useContext } from "react";
 import type { User } from "firebase/auth";
+import type { AppRole, RoleSession } from "./roleSession.ts";
 
 export interface AuthContextValue {
   user: User | null;
-  role: "admin" | "operator" | "driver" | null;
+  role: AppRole | null;
+  session: RoleSession | null;
   authIssue: string | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
