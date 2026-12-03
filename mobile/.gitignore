@@ -1,9 +1,0 @@
-.expo/
-/android/
-/ios/
-/dist/
-/modules/*/android/build/
-*.apk
-*.aab
-*.jks
-*.keystore
