@@ -46,31 +46,22 @@ function LandingPage() {
   const [enviando, setEnviando] = useState(false);
   const [menuAberto, setMenuAberto] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
-  const focoAnteriorRef = useRef<HTMLElement | null>(null);
+  const loginDialog = useRef<HTMLDialogElement>(null);
 
   const abrirLogin = () => {
-    focoAnteriorRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setMenuAberto(false);
     setErro(null);
     setLoginAberto(true);
   };
 
-  const fecharLogin = () => {
-    setLoginAberto(false);
-    focoAnteriorRef.current?.focus();
-  };
-
   useEffect(() => {
-    if (!loginAberto) return;
+    const dialog = loginDialog.current;
+    if (!loginAberto || !dialog) return;
+    dialog.showModal();
     const overflowAnterior = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const focusTimer = window.requestAnimationFrame(() => emailRef.current?.focus());
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { setLoginAberto(false); focoAnteriorRef.current?.focus(); }
-    };
-    window.addEventListener("keydown", handleKeyDown);
+    if (window.matchMedia("(min-width: 701px)").matches) emailRef.current?.focus();
     return () => {
-      window.cancelAnimationFrame(focusTimer);
-      window.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = overflowAnterior;
     };
   }, [loginAberto]);
@@ -201,9 +192,15 @@ function LandingPage() {
 
       <footer className="lp-footer"><div className="lp-wrap lp-footerinner"><img src="/logo-entregaprova.png" alt="EntregaProva" /><span>© 2026 EntregaProva · Controle de entregas e comprovantes</span><a href="#inicio">Voltar ao início</a></div></footer>
 
-      <div className={`lp-modalbackdrop${loginAberto ? " is-open" : ""}`} aria-hidden={!loginAberto} onMouseDown={(event) => { if (event.target === event.currentTarget) fecharLogin(); }}>
-        <section className="lp-modal" role="dialog" aria-modal="true" aria-labelledby="lp-login-title">
-          <button className="lp-close" type="button" aria-label="Fechar janela de login" onClick={fecharLogin}>×</button>
+      <dialog ref={loginDialog} className="lp-modal" aria-labelledby="lp-login-title"
+        onClose={() => setLoginAberto(false)}
+        onClick={(event) => {
+          if (event.target !== event.currentTarget) return;
+          const bounds = event.currentTarget.getBoundingClientRect();
+          if (event.clientX < bounds.left || event.clientX > bounds.right ||
+              event.clientY < bounds.top || event.clientY > bounds.bottom) event.currentTarget.close();
+        }}>
+          <button className="lp-close" type="button" aria-label="Fechar janela de login" onClick={() => loginDialog.current?.close()}>×</button>
           <img className="lp-modallogo" src="/logo-entregaprova.png" alt="EntregaProva" />
           <h2 id="lp-login-title">{cadastro ? "Criar conta" : "Entrar"}</h2>
           <p className="lp-modalintro">{cadastro ? "Confirme seu e-mail para cadastrar uma pessoa física ou uma empresa." : "Seja bem-vindo ao EntregaProva! Por favor, efetue login para continuar :D"}</p>
@@ -218,8 +215,7 @@ function LandingPage() {
             <button className="lp-signup" type="button" disabled={enviando} onClick={() => { setCadastro((current) => !current); setErro(null); setSenha(""); }}>{cadastro ? "Voltar ao login" : "Criar uma conta"}</button>
             <p className="lp-modalnote">Precisa de acesso? Solicite uma conta ao administrador da sua empresa.</p>
           </form>
-        </section>
-      </div>
+      </dialog>
 
     </div>
   );

@@ -8,6 +8,7 @@ import { infoDoStatus } from "../status.ts";
 import { validarFoto } from "../validation.ts";
 import StateMessage from "../components/StateMessage.tsx";
 import ProofPhotoCapture from "../components/ProofPhotoCapture.tsx";
+import { useAuth } from "../auth/useAuth.ts";
 import type { View } from "../views.ts";
 
 interface ProofAttempt {
@@ -21,6 +22,7 @@ interface ProofAttempt {
 
 export default function CapturePage({ onNavigate }: { onNavigate: (view: View) => void }) {
   const { data, error, loading, reload, pagination } = useDeliveryPages();
+  const { role } = useAuth();
   const [entregaId, setEntregaId] = useState("");
   const [foto, setFoto] = useState<File | null>(null);
   const [capturadaEm, setCapturadaEm] = useState<string | null>(null);
@@ -104,7 +106,9 @@ export default function CapturePage({ onNavigate }: { onNavigate: (view: View) =
       {loading && <StateMessage kind="loading" message="Carregando entregas..." />}
       {!loading && error && <StateMessage kind="error" message={error} onRetry={reload} />}
       {!loading && !error && data && elegiveis.length === 0 && (
-        <StateMessage kind="empty" message="Não há entregas pendentes ou rejeitadas nesta página." actionLabel="Importar XML" onAction={() => onNavigate("importar")} />
+        <StateMessage kind="empty" message="Não há entregas pendentes ou rejeitadas nesta página."
+          actionLabel={role === "admin" ? "Importar XML" : "Ver entregas"}
+          onAction={() => onNavigate(role === "admin" ? "importar" : "entregas")} />
       )}
 
       {!loading && !error && elegiveis.length > 0 && (

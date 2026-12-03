@@ -2,11 +2,14 @@ import { useDeliveryPages } from "../hooks/useDeliveryPages.ts";
 import DeliveryPagination from "../components/DeliveryPagination.tsx";
 import StateMessage from "../components/StateMessage.tsx";
 import StatsGrid from "../components/StatsGrid.tsx";
+import { useAuth } from "../auth/useAuth.ts";
 import DeliveriesTable from "../components/DeliveriesTable.tsx";
 import type { View } from "../views.ts";
 
 export default function DeliveriesPage({ onNavigate }: { onNavigate: (view: View) => void }) {
   const { data, error, loading, reload, pagination } = useDeliveryPages();
+  const { role } = useAuth();
+  const canImport = role === "admin" || role === "operator";
 
   return (
     <>
@@ -16,9 +19,9 @@ export default function DeliveriesPage({ onNavigate }: { onNavigate: (view: View
           <h1>Entregas e comprovantes</h1>
           <p className="muted">Veja o que já foi importado e o que ainda precisa de comprovante.</p>
         </div>
-        <button type="button" className="button primary" onClick={() => onNavigate("importar")}>
+        {canImport && <button type="button" className="button primary" onClick={() => onNavigate("importar")}>
           <span aria-hidden="true">＋</span> Importar XML
-        </button>
+        </button>}
       </section>
 
       {loading && <StateMessage kind="loading" message="Carregando entregas..." />}
@@ -26,9 +29,11 @@ export default function DeliveriesPage({ onNavigate }: { onNavigate: (view: View
       {!loading && !error && data && data.length === 0 && (
         <StateMessage
           kind="empty"
-          message={pagination.previous ? "Nenhuma entrega nesta página." : "Nenhuma entrega ainda. Importe um XML de NF-e 4.00 para criar a primeira."}
-          actionLabel="Importar XML"
-          onAction={() => onNavigate("importar")}
+          message={pagination.previous ? "Nenhuma entrega nesta página." : canImport
+            ? "Nenhuma entrega ainda. Importe um XML de NF-e 4.00 para criar a primeira."
+            : "Nenhuma entrega atribuída a você."}
+          actionLabel={canImport ? "Importar XML" : undefined}
+          onAction={canImport ? () => onNavigate("importar") : undefined}
         />
       )}
       {!loading && !error && data && data.length > 0 && (
