@@ -43,6 +43,11 @@ const profiles: Array<
     role: "operator",
   },
   {
+    uid: "seed-financeiro-a",
+    tenantId: "tenant-a",
+    role: "financeiro",
+  },
+  {
     uid: "seed-driver-a1",
     tenantId: "tenant-a",
     role: "driver",

@@ -4,6 +4,7 @@ import { emulatorsReady, emulatorFixture } from "./firebase.fixture.js";
 import { jpeg, key, xml } from "../helpers.js";
 import { createHash } from "node:crypto";
 import { unzipSync, strFromU8 } from "fflate";
+import { Timestamp } from "firebase-admin/firestore";
 
 if (process.env.CI && !emulatorsReady) throw new Error("CI precisa exercitar Auth, Firestore e Storage emulados");
 
@@ -52,13 +53,27 @@ describe.skipIf(!emulatorsReady)("Integração real Auth + Firestore + Storage e
     }
   });
 
-  it("US-05: importa, comprova, confere e baixa pacote com manifesto usando os três emuladores", async () => {
+  it.each(["chaves", "período"])("US-05: baixa pacote com manifesto por %s usando os três emuladores", async (modo) => {
     expect((await importNote()).status).toBe(201);
     expect((await proof()).status).toBe(200);
     expect((await request(f.app).post(`/api/v1/entregas/${key}/conferencia`)
       .auth(f.tokens.operator, { type: "bearer" }).send({ decisao: "APROVAR" })).status).toBe(200);
+    const embarcadorId = key.slice(6, 20);
+    const inicio = "2026-11-01T00:00:00.000Z";
+    const fim = "2026-11-30T23:59:59.999Z";
+    if (modo === "período") {
+      const deliveries = f.db.collection(`tenants/${f.tenant}/deliveries`);
+      const batch = f.db.batch();
+      batch.update(deliveries.doc(key), { criadoEm: inicio });
+      batch.set(deliveries.doc("0" + key.slice(1)), { status: "PENDENTE", criadoEm: fim });
+      batch.set(deliveries.doc("1" + key.slice(1)), { status: "CONFERIDO", criadoEm: "2026-12-01T00:00:00.000Z" });
+      batch.set(deliveries.doc(key.slice(0, 6) + "9".repeat(14) + key.slice(20)), { status: "CONFERIDO", criadoEm: fim });
+      batch.set(f.db.doc(`tenants/${f.otherTenant}/deliveries/${"2" + key.slice(1)}`), { status: "CONFERIDO", criadoEm: fim });
+      await batch.commit();
+    }
+    const selecao = modo === "período" ? { inicio, fim } : { entregaIds: [key] };
     const created = await request(f.app).post("/api/v1/pacotes-comprovacao")
-      .auth(f.tokens.financeiro, { type: "bearer" }).send({ embarcadorId: key.slice(6, 20), entregaIds: [key] });
+      .auth(f.tokens.financeiro, { type: "bearer" }).send({ embarcadorId, ...selecao });
     expect(created.status).toBe(202);
     const url = created.headers.location;
     let job;
@@ -79,6 +94,7 @@ describe.skipIf(!emulatorsReady)("Integração real Auth + Firestore + Storage e
     const files = unzipSync(download.body);
     expect(Buffer.from(files[`fotos/${key}.jpg`])).toEqual(jpeg);
     const manifest = JSON.parse(strFromU8(files["manifesto.json"]));
+    expect(manifest.arquivos).toHaveLength(2);
     expect(manifest.arquivos[1].sha256).toBe(createHash("sha256").update(jpeg).digest("hex"));
   }, 30_000);
 
@@ -147,5 +163,73 @@ describe.skipIf(!emulatorsReady)("Integração real Auth + Firestore + Storage e
     expect(detail.body.status).toBe("CONFERIDO");
     expect(detail.body.comprovante.arquivoDisponivel).toBe(true);
     expect(JSON.stringify(detail.body)).not.toContain("arquivoPath");
+  }, 30_000);
+
+  it("US-04: agrupa limites de aging, valores e status, com filtros e isolamento", async () => {
+    const get = (token = f.tokens.financeiro) => request(f.app).get("/api/v1/pendencias").auth(token, { type: "bearer" });
+    const vazio = await get();
+    expect(vazio.status).toBe(200);
+    expect(vazio.body).toMatchObject({ total: 0, itens: [], resumoPorEmbarcador: [] });
+    expect(vazio.body.totais.faixas.map((faixa: { quantidade: number }) => faixa.quantidade)).toEqual([0, 0, 0, 0]);
+
+    const diasAtras = (dias: number) => new Date(Date.now() - (dias * 24 + 1) * 3_600_000);
+    const embarcadorId = key.slice(6, 20);
+    const outroEmbarcador = "9".repeat(14);
+    const salvar = (tenant: string, indice: number, dias: number, status: string, cnpj = embarcadorId) => {
+      const id = key.slice(0, 6) + cnpj + String(indice).padStart(24, "0");
+      return f.db.doc(`tenants/${tenant}/deliveries/${id}`).set({
+        status, emitente: "EMITENTE SINTETICO", valorTotal: 0.15,
+        criadoEm: diasAtras(0).toISOString(),
+        ...(indice === 0 ? {} : { pendenteDesde: Timestamp.fromDate(diasAtras(dias)) }),
+      });
+    };
+    await Promise.all([
+      ...[0, 3, 4, 7, 8, 15, 16].map((dias, indice) => salvar(f.tenant, indice, dias, ["PENDENTE", "COMPROVADO", "REJEITADO"][indice % 3])),
+      salvar(f.tenant, 7, 31, "CONFERIDO"),
+      salvar(f.tenant, 8, 16, "PENDENTE", outroEmbarcador),
+      salvar(f.otherTenant, 9, 35, "PENDENTE"),
+    ]);
+
+    const painel = await get(f.tokens.admin).query({ tamanhoPagina: 1, pagina: 2 });
+    expect(painel.status).toBe(200);
+    expect(painel.body).toMatchObject({
+      total: 8, pagina: 2, tamanhoPagina: 1, itens: [{ agingDias: 3 }],
+      totais: { totalPendentes: 8, valorRetido: 1.2, agingMaximoDias: 16 },
+    });
+    expect(painel.body.resumoPorEmbarcador).toHaveLength(2);
+    expect(painel.body.resumoPorEmbarcador[0]).toMatchObject({
+      embarcador: { id: embarcadorId }, totalPendentes: 7, valorRetido: 1.05,
+      faixas: [{ quantidade: 2 }, { quantidade: 2 }, { quantidade: 2 }, { quantidade: 1 }],
+    });
+    const filtrado = await get().query({ embarcadorId, faixaAging: "DE_4_A_7_DIAS", status: "REJEITADO" });
+    expect(filtrado.body).toMatchObject({ total: 1, itens: [{ agingDias: 4, status: "REJEITADO" }] });
+    expect((await get().query({ tenantId: f.otherTenant })).status).toBe(400);
+    expect((await get().query({ status: "CONFERIDO" })).status).toBe(400);
+    expect((await get().query({ pagina: 0 })).status).toBe(400);
+    expect((await get(f.tokens.operator)).status).toBe(403);
+  });
+
+  it("US-04: consolida 1.000 entregas independentemente do tamanho da página", async () => {
+    const total = 1_000;
+    const collection = f.db.collection(`tenants/${f.tenant}/deliveries`);
+    for (let inicio = 0; inicio < total; inicio += 250) {
+      const batch = f.db.batch();
+      for (let indice = inicio; indice < inicio + 250; indice++) {
+        batch.set(collection.doc(key.slice(0, 20) + String(indice).padStart(24, "0")), {
+          status: "PENDENTE", emitente: "EMITENTE SINTETICO", valorTotal: 10.11, criadoEm: "2026-01-01T00:00:00.000Z",
+        });
+      }
+      await batch.commit();
+    }
+    const inicio = performance.now();
+    const resposta = await request(f.app).get("/api/v1/pendencias").auth(f.tokens.financeiro, { type: "bearer" });
+    const duracao = performance.now() - inicio;
+    expect(resposta.status).toBe(200);
+    expect(resposta.body.itens).toHaveLength(20);
+    expect(resposta.body.totais).toMatchObject({ totalPendentes: total, valorRetido: 10_110 });
+    if (process.env.VERIFY_AGING_LATENCY === "1") {
+      console.info(`Aging de 1.000 entregas (emulador, HTTP): ${duracao.toFixed(2)} ms`);
+      expect(duracao).toBeLessThan(2_000);
+    }
   }, 30_000);
 });

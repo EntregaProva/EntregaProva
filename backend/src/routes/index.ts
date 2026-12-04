@@ -20,6 +20,7 @@ export function createRoutes(deps: AppDependencies) {
   const authorizePackages = requireRole(["admin", "operator", "financeiro"]);
   routes.post("/pacotes-comprovacao", authorizePackages, packages.create);
   routes.get("/pacotes-comprovacao/:id", authorizePackages, packages.get);
+  routes.get("/pendencias", requireRole(["admin", "financeiro"]), c.listPendingDeliveries);
   routes.get(["/entregas", "/deliveries"], requireRole(["admin", "operator", "driver"]), c.listDeliveries);
   routes.post(["/deliveries/xml", "/entregas/xml"], requireRole(["admin", "operator"]), c.importXML);
   routes.get(["/deliveries/:id", "/entregas/:id"], requireRole(["admin", "operator", "driver"]), c.authorizeDelivery, c.getDelivery);

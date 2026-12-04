@@ -97,7 +97,10 @@ components:
   schemas:
     Pedido:
       type: object
-      required: [embarcadorId, entregaIds]
+      required: [embarcadorId]
+      anyOf:
+        - required: [entregaIds]
+        - required: [inicio, fim]
       properties:
         embarcadorId:
           type: string
@@ -105,6 +108,7 @@ components:
           description: CNPJ do emitente extraído da chave NF-e
         entregaIds:
           type: array
+          description: Omitir para selecionar as entregas conferidas do emitente no período informado
           minItems: 1
           maxItems: 200
           uniqueItems: true

@@ -46,15 +46,15 @@ describe("Convites de membros da empresa", () => {
     },
   );
 
-  it("não reserva o e-mail nem altera permissões antes do aceite pela conta verificada", async () => {
-    const { auth, invite, accept } = setup();
-    const result = await invite();
+  it.each(["driver", "financeiro"])("atribui o papel %s só após o aceite pela conta verificada", async (role) => {
+    const { auth, post, accept } = setup();
+    const result = await post().auth("admin", { type: "bearer" }).send({ ...input, role });
     expect(result.status).toBe(201);
     expect(result.body.uid).toBeUndefined();
     expect(auth.createUser).not.toHaveBeenCalled();
     expect(auth.setCustomUserClaims).not.toHaveBeenCalled();
     expect((await accept(result.body.codigo)).status).toBe(204);
-    expect(auth.setCustomUserClaims).toHaveBeenCalledWith("convidado", { role: "driver", tenantId: "tenant-a" });
+    expect(auth.setCustomUserClaims).toHaveBeenCalledWith("convidado", { role, tenantId: "tenant-a" });
   });
 
   it("recusa e-mail não verificado, diferente ou convite vencido", async () => {

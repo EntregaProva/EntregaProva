@@ -39,17 +39,22 @@ JPEG, PNG, WebP e PDF legado conservam a extensão correspondente ao conteúdo.
 
 Somente entregas `CONFERIDO` do tenant autenticado são aceitas. O limite é de
 200 chaves únicas e 20 MiB de comprovantes por pacote. Seleções maiores devem
-ser divididas. Nenhuma query varre toda a coleção de entregas.
+ser divididas. A seleção explícita consulta apenas as chaves fornecidas.
 
 Como o modelo atual não possui cadastro de embarcadores, `embarcadorId` é o
 CNPJ do emitente presente nas posições 7 a 20 da chave NF-e. Essa equivalência
 precisa ser confirmada com Produto se o embarcador comercial puder ser diferente
 do emitente. O período opcional filtra `criadoEm` (importação), com limites
 inclusivos; início e fim devem ser informados juntos em UTC com milissegundos.
-As chaves são selecionadas pelo cliente e verificadas pelo servidor.
+As chaves informadas pelo cliente são verificadas pelo servidor. Também é
+possível omitir `entregaIds` e informar `inicio` e `fim`. Nesse caso, a API
+seleciona as entregas conferidas do emitente no período e no tenant da sessão.
+Um período sem resultados ou com mais de 200 entregas produz um pacote em
+estado `FALHOU` com o motivo na consulta.
 
-O papel `financeiro` precisa ser atribuído via custom claims do Firebase Admin
-no mesmo tenant. Este papel tem acesso à criação e consulta de pacotes.
+O admin pode convidar membros com papel `financeiro` em `POST /api/v1/usuarios`.
+O papel é atribuído via custom claims quando a conta verificada aceita o convite
+e permite criar e consultar pacotes do próprio tenant.
 Esta versão gera ZIP. A opção PDF é recusada explicitamente com `400`.
 
 ## Processamento, retomada e integridade
