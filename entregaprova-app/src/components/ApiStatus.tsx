@@ -5,7 +5,7 @@ type Status = "carregando" | "ok" | "erro" | "offline";
 
 const TEXTO: Record<Status, string> = {
   carregando: "Verificando API...",
-  ok: "API OK",
+  ok: "API conectada",
   erro: "API indisponível",
   offline: "Sem conexão",
 };
@@ -56,8 +56,8 @@ export default function ApiStatus() {
   }, []);
 
   return (
-    <div className="api-status" role="status" aria-live="polite">
-      <span className={"api-dot " + (status === "offline" ? "erro" : status === "carregando" ? "" : status)} />
+    <div className="api-status" role="status" aria-live="polite" aria-label={TEXTO[status]} title={TEXTO[status]}>
+      <span aria-hidden="true" className={"api-dot " + (status === "offline" ? "erro" : status === "carregando" ? "" : status)} />
       <span className="api-status-text">{TEXTO[status]}</span>
     </div>
   );

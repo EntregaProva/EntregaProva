@@ -51,7 +51,7 @@ it("só uma aba assume a fila e nova tentativa conserva chave e foto", async () 
 it("preserva rascunhos e fila por usuário e empresa e separa listas por papel", async () => {
   const item = {
     id: deliveryId, invoiceNumber: "19", accessKey: "1", recipient: "Empresa", status: "PENDENTE" as const, createdAt: "",
-    proof: { photoUrl: "https://example.com/?credencial=privada", receiverName: "Ana", capturedAt: "" },
+    proof: { photoUrl: "https://example.com/?credencial=privada", fileStatus: "DISPONIVEL" as const, receiverName: "Ana", capturedAt: "" },
   };
   await saveDeliveryPage(driver, "PENDENTE", null, { items: [item], nextCursor: "segunda-pagina" });
   const page = await readDeliveryPage(driver, "PENDENTE", null);

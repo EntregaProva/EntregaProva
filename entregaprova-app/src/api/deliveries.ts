@@ -3,8 +3,11 @@ import { apiFetch, type ApiSession } from "./client.ts";
 export type DeliveryStatus = "PENDENTE" | "COMPROVADO" | "CONFERIDO" | "REJEITADO";
 const DELIVERY_STATUSES: readonly DeliveryStatus[] = ["PENDENTE", "COMPROVADO", "CONFERIDO", "REJEITADO"];
 
+type ProofFileStatus = "DISPONIVEL" | "SEM_ARQUIVO" | "ARQUIVO_AUSENTE" | "STORAGE_INDISPONIVEL";
+
 export interface Proof {
-  photoUrl: string;
+  photoUrl?: string;
+  fileStatus: ProofFileStatus;
   receiverName: string;
   capturedAt: string;
   expiresAt?: string;
@@ -22,6 +25,7 @@ export interface Delivery {
 }
 
 interface BackendProof {
+  statusArquivo?: ProofFileStatus;
   arquivoDisponivel?: boolean;
   arquivoUrl?: string | null;
   expiraEm?: string | null;
@@ -43,6 +47,7 @@ interface BackendDelivery {
 
 function adaptDelivery(raw: BackendDelivery): Delivery {
   const proof = raw.comprovante;
+  const photoUrl = proof?.arquivoDisponivel === false ? undefined : proof?.arquivoUrl || undefined;
   const status = (raw.status ?? "PENDENTE").trim().toUpperCase();
   if (!DELIVERY_STATUSES.includes(status as DeliveryStatus)) {
     throw new Error(`A API retornou um status de entrega desconhecido: ${raw.status ?? "vazio"}.`);
@@ -56,9 +61,10 @@ function adaptDelivery(raw: BackendDelivery): Delivery {
     createdAt: raw.criadoEm ?? "",
     ...(status === "REJEITADO" && (raw.motivoRejeicao || raw.conferencia?.motivoRejeicao)
       ? { rejectionReason: raw.motivoRejeicao || raw.conferencia?.motivoRejeicao || undefined } : {}),
-    ...(proof?.arquivoDisponivel !== false && proof?.arquivoUrl ? {
+    ...(proof ? {
       proof: {
-        photoUrl: proof.arquivoUrl,
+        photoUrl,
+        fileStatus: proof.statusArquivo ?? (photoUrl ? "DISPONIVEL" : proof.arquivoDisponivel === false ? "ARQUIVO_AUSENTE" : "SEM_ARQUIVO"),
         receiverName: proof.recebedorNome ?? "",
         capturedAt: proof.dataHoraEntrega ?? "",
         expiresAt: proof.expiraEm ?? undefined,
