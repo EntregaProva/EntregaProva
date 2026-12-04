@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import type { RequestHandler } from "express";
 import type { AppDependencies } from "../dependencies.js";
 import type { Role } from "../middlewares/auth.middleware.js";
@@ -30,6 +30,8 @@ function validarDocumento(tipo: "cpf" | "cnpj", valor: unknown): string {
 }
 
 export function createRegistrationController({ auth, db }: AppDependencies): RequestHandler {
+  const segredo = process.env.REGISTRATION_DOCUMENT_HMAC_KEY;
+  const chaveDocumento = segredo && /^[0-9a-f]{64}$/i.test(segredo) ? Buffer.from(segredo, "hex") : null;
   return async (req, res, next) => {
     const bearer = /^Bearer (\S+)$/.exec(req.headers.authorization ?? "");
     if (!bearer) return next(new HttpError(401, "Entre para concluir o cadastro."));
@@ -67,7 +69,12 @@ export function createRegistrationController({ auth, db }: AppDependencies): Req
           if (dados?.conviteId) throw new HttpError(409, "Este cadastro já está vinculado a um convite. Conclua o aceite.");
           return dados?.papel as Role;
         }
-        tx.create(perfil, { uid: token.uid, tipo, documento: documentoValidado, papel, criadoEm: new Date() });
+        const documentoHash = chaveDocumento && createHmac("sha256", chaveDocumento)
+          .update(`${tenantId}:${tipo}:${documentoValidado}`).digest("hex");
+        tx.create(perfil, {
+          uid: token.uid, tipo, papel, criadoEm: new Date(),
+          ...(documentoHash ? { documentoHash } : {}),
+        });
         return papel as Role;
       });
       await auth.setCustomUserClaims(token.uid, { ...claims, tenantId, role: papelSalvo });

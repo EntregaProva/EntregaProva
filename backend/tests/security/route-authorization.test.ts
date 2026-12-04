@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import type { Express } from "express";
 import { fixture, key } from "../helpers.js";
@@ -25,6 +25,7 @@ const PROTECTED_ROUTES: Record<string, Role[]> = {
 
   "POST /api/v1/pacotes-comprovacao": ["admin", "operator", "financeiro"],
   "GET /api/v1/pacotes-comprovacao/:id": ["admin", "operator", "financeiro"],
+  "GET /api/v1/pendencias": ["admin", "financeiro"],
 
   "GET /api/v1/entregas": ["admin", "operator", "driver"],
   "GET /api/v1/deliveries": ["admin", "operator", "driver"],
@@ -119,6 +120,14 @@ describe("CT-AUTHZ-ROTAS: inventário de autorização das rotas", () => {
     await verifyAll(protectedRoutes, async (route) => {
       const res = await requestRoute(ctx.app, route, "token-inexistente");
       expect(res.status, route).toBe(401);
+    });
+  });
+
+  it("rota protegida com token vencido devolve 401", async () => {
+    await verifyAll(protectedRoutes, async (route) => {
+      vi.mocked(ctx.deps.auth.verifyIdToken)
+        .mockRejectedValueOnce(Object.assign(new Error("Token expirado"), { code: "auth/id-token-expired" }));
+      expect((await requestRoute(ctx.app, route, "token-expirado")).status, route).toBe(401);
     });
   });
 

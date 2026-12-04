@@ -157,6 +157,16 @@ describe("API de entregas", () => {
     expect(f.getUser).not.toHaveBeenCalled();
   });
 
+  it("recusa motorista desativado da mesma empresa sem gravar a entrega", async () => {
+    f.getUser.mockResolvedValueOnce({
+      uid: "driver-a", customClaims: { role: "driver", tenantId: "tenant-a" }, disabled: true,
+    });
+    const res = await request(f.app).post("/api/v1/entregas/xml")
+      .auth("operator", { type: "bearer" }).send({ xmlContent: xml(), driverId: "driver-a" });
+    expect(res.status).toBe(422);
+    expect(f.documents.size).toBe(0);
+  });
+
   it("propaga falhas da consulta ao Auth sem gravar a entrega", async () => {
     f.getUser.mockRejectedValueOnce(new Error("Auth indisponível"));
     const res = await request(f.app).post("/api/v1/entregas/xml")

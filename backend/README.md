@@ -26,7 +26,7 @@ adaptadores. Não configurar hosts de emuladores em produção.
 ## Autorização e rotas
 
 Token Firebase verificado com custom claims tenantId e role
-(admin/operator/driver). Sem tenant por header nem papel padrão. Documentos em
+(admin/operator/driver/financeiro). Sem tenant por header nem papel padrão. Documentos em
 tenants/{tenantId}/deliveries/{chave44}. Motorista só acessa a própria entrega;
 operator/admin importam e conferem. Security Rules deny-all para clientes.
 
@@ -35,6 +35,7 @@ operator/admin importam e conferem. Security Rules deny-all para clientes.
 | GET /healthz | Liveness sem dependências; revision com SHA Render |
 | GET /readyz | Leitura leve Firestore, timeout de 2 s; 200/503 |
 | GET /api/v1/entregas | itens/proximoCursor; filtros limit/cursor/status |
+| GET /api/v1/pendencias | Aging por embarcador para admin e financeiro. Veja [OpenAPI](docs/openapi-pendencias.yaml). |
 | POST /api/v1/entregas/xml | JSON xmlContent, driverId opcional; 201/409 |
 | GET /api/v1/entregas/:id | Detalhe autorizado e link temporário da foto |
 | POST /api/v1/entregas/:id/comprovantes | Multipart foto/recebedor/dataHora; Idempotency-Key |
@@ -44,6 +45,16 @@ Aliases ingleses preservados: /deliveries, /deliveries/xml, /deliveries/:id,
 /deliveries/:id/proof (file/recebedorNome/dataHoraEntrega) e PATCH
 /deliveries/:id/check (aprovado/motivoRejeicao), todos sob /api/v1.
 Aliases de saúde /api/v1/health, /api/v1/healthz e /api/v1/readyz preservados.
+
+## Cadastro público
+
+`POST /api/v1/cadastros` continua validando CPF/CNPJ e retorna `204` após a
+atribuição das permissões. O documento em claro é descartado após a validação.
+Com `REGISTRATION_DOCUMENT_HMAC_KEY` configurada no servidor, o cadastro salva
+somente `documentoHash`, um HMAC-SHA256 vinculado à conta e ao tipo de documento.
+Use 32 bytes aleatórios em hexadecimal, mantidos como segredo do ambiente.
+Sem uma chave válida, o cadastro permanece disponível e descarta o documento
+sem gravar hash. Registros antigos requerem uma decisão de migração ou descarte.
 
 ## Validações e comprovantes
 

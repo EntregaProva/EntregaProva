@@ -1,0 +1,117 @@
+openapi: 3.0.3
+info:
+  title: EntregaProva - Pendências por embarcador
+  version: 1.0.0
+servers:
+  - url: /api/v1
+paths:
+  /pendencias:
+    get:
+      summary: Lista pendências e consolida aging e valor retido para admin ou financeiro
+      description: >
+        O tenant vem do token. A idade usa dias completos desde pendenteDesde,
+        com criadoEm como alternativa para registros antigos. Entregas sem data
+        utilizável ficam fora da apuração. O embarcador segue a identificação do
+        pacote, pelo CNPJ do emitente na chave NF-e. Valores em reais equivalem
+        à soma dos valores totais das NF-e. Os filtros se aplicam aos itens e aos
+        resumos, que abrangem todo o conjunto filtrado antes da paginação.
+      operationId: listarPendencias
+      security:
+        - FirebaseToken: []
+      parameters:
+        - in: query
+          name: embarcadorId
+          schema: { type: string, pattern: '^[0-9]{14}$' }
+        - in: query
+          name: faixaAging
+          schema: { $ref: '#/components/schemas/Faixa' }
+        - in: query
+          name: status
+          schema: { $ref: '#/components/schemas/StatusPendente' }
+        - in: query
+          name: pagina
+          schema: { type: integer, minimum: 1, default: 1 }
+        - in: query
+          name: tamanhoPagina
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Pendências e totais, inclusive quando o resultado está vazio
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pendencias'
+        '400': { description: Filtro ou paginação inválida }
+        '401': { description: Token ausente, inválido ou vencido }
+        '403': { description: Papel sem acesso }
+components:
+  securitySchemes:
+    FirebaseToken:
+      type: http
+      scheme: bearer
+      bearerFormat: Firebase ID token
+  schemas:
+    Faixa:
+      type: string
+      enum: [ATE_3_DIAS, DE_4_A_7_DIAS, DE_8_A_15_DIAS, ACIMA_DE_15_DIAS]
+    StatusPendente:
+      type: string
+      enum: [PENDENTE, COMPROVADO, REJEITADO]
+    Embarcador:
+      type: object
+      required: [id, nome]
+      properties:
+        id: { type: string, pattern: '^[0-9]{14}$' }
+        nome: { type: string }
+    Pendencia:
+      type: object
+      required: [entregaId, chaveAcesso, embarcador, status, pendenteDesde, agingDias, faixaAging, valorRetido]
+      properties:
+        entregaId: { type: string, pattern: '^[0-9]{44}$' }
+        chaveAcesso: { type: string, pattern: '^[0-9]{44}$' }
+        embarcador: { $ref: '#/components/schemas/Embarcador' }
+        status: { $ref: '#/components/schemas/StatusPendente' }
+        pendenteDesde: { type: string, format: date-time }
+        agingDias: { type: integer, minimum: 0 }
+        faixaAging: { $ref: '#/components/schemas/Faixa' }
+        valorRetido: { type: number }
+    Resumo:
+      type: object
+      required: [totalPendentes, valorRetido, agingMedioDias, agingMaximoDias, faixas]
+      properties:
+        totalPendentes: { type: integer, minimum: 0 }
+        valorRetido: { type: number }
+        agingMedioDias: { type: number, minimum: 0 }
+        agingMaximoDias: { type: integer, minimum: 0 }
+        faixas:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            type: object
+            required: [faixaAging, quantidade, valorRetido]
+            properties:
+              faixaAging: { $ref: '#/components/schemas/Faixa' }
+              quantidade: { type: integer, minimum: 0 }
+              valorRetido: { type: number }
+    ResumoEmbarcador:
+      allOf:
+        - $ref: '#/components/schemas/Resumo'
+        - type: object
+          required: [embarcador]
+          properties:
+            embarcador: { $ref: '#/components/schemas/Embarcador' }
+    Pendencias:
+      type: object
+      required: [itens, pagina, tamanhoPagina, total, totais, resumoPorEmbarcador]
+      properties:
+        itens:
+          type: array
+          items: { $ref: '#/components/schemas/Pendencia' }
+        pagina: { type: integer, minimum: 1 }
+        tamanhoPagina: { type: integer, minimum: 1, maximum: 100 }
+        total: { type: integer, minimum: 0 }
+        totais: { $ref: '#/components/schemas/Resumo' }
+        resumoPorEmbarcador:
+          type: array
+          items: { $ref: '#/components/schemas/ResumoEmbarcador' }

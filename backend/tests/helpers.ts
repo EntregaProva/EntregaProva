@@ -69,7 +69,7 @@ export function fixture() {
   const getUser = vi.fn(async (uid: string) => {
     const user = Object.values(users).find(candidate => candidate.uid === uid);
     if (!user) throw Object.assign(new Error("Usuário não encontrado"), { code: "auth/user-not-found" });
-    return { uid, customClaims: { role: user.role, tenantId: user.tenantId } };
+    return { uid, customClaims: { role: user.role, tenantId: user.tenantId }, disabled: false };
   });
   const logger = { info: vi.fn(), error: vi.fn() };
   const deps = {

@@ -14,8 +14,8 @@ export function createUserController({ auth, db }: AppDependencies): RequestHand
       if (!address || address.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
         throw new HttpError(400, "Informe um e-mail válido.");
       }
-      if (role !== "operator" && role !== "driver") {
-        throw new HttpError(400, "Escolha Operador ou Motorista.");
+      if (role !== "operator" && role !== "driver" && role !== "financeiro") {
+        throw new HttpError(400, "Escolha Operador, Motorista ou Financeiro.");
       }
       if (!req.user) throw new HttpError(401, "Autenticação obrigatória");
       if (Object.hasOwn(req.body, "tenantId")) {

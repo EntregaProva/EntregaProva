@@ -5,6 +5,7 @@ import { AppDependencies } from "../dependencies.js";
 import { parseNFeXML } from "../utils/xmlParser.js";
 import { HttpError } from "../utils/httpError.js";
 import { listTenantDeliveries } from "../services/delivery-list.service.js";
+import { listTenantPendingDeliveries } from "../services/delivery-aging.service.js";
 import { hasValidProofSignature } from "../utils/proofFile.js";
 
 const LEASE_MS = 60_000;
@@ -53,7 +54,7 @@ export function createDeliveryControllers(deps: AppDependencies) {
         if (error instanceof Error && "code" in error && error.code === "auth/user-not-found") return null;
         throw error;
       });
-      if (driver?.customClaims?.role !== "driver" || driver.customClaims.tenantId !== tenantId) {
+      if (driver?.customClaims?.role !== "driver" || driver.customClaims.tenantId !== tenantId || driver.disabled) {
         throw new HttpError(422, "Motorista não encontrado nesta empresa");
       }
     }
@@ -84,6 +85,10 @@ export function createDeliveryControllers(deps: AppDependencies) {
     );
 
     res.json(result);
+  });
+
+  const listPendingDeliveries = wrap(async (req, res) => {
+    res.json(await listTenantPendingDeliveries(deps.db, req.user!.tenantId, req.query));
   });
 
   const getDelivery = wrap(async (req, res) => {
@@ -211,5 +216,5 @@ export function createDeliveryControllers(deps: AppDependencies) {
     res.json({ id: req.params.id, ...update });
   });
 
-  return { authorizeDelivery, importXML, listDeliveries, getDelivery, submitProof, checkProof };
+  return { authorizeDelivery, importXML, listDeliveries, listPendingDeliveries, getDelivery, submitProof, checkProof };
 }

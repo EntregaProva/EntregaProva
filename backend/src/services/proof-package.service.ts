@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import type { QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { zipSync } from "fflate";
 import type { AppDependencies } from "../dependencies.js";
 import { HttpError } from "../utils/httpError.js";
@@ -8,12 +9,13 @@ import { MAX_PROOF_BYTES } from "../config/proof.js";
 const LINK_MS = 15 * 60_000;
 const LEASE_MS = 10 * 60_000;
 const MAX_BYTES = 20 * 1024 * 1024;
+const MAX_ENTREGAS = 200;
 const extensions: Record<string, string> = {
   "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf",
 };
 interface PackageRequest {
   embarcadorId: string;
-  entregaIds: string[];
+  entregaIds?: string[];
   inicio?: string;
   fim?: string;
 }
@@ -41,14 +43,19 @@ const digest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex
 export function parsePackageRequest(body: unknown): PackageRequest {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new HttpError(400, "Pedido inválido");
   const value = body as Record<string, unknown>;
-  if (typeof value.embarcadorId !== "string" || !/^\d{14}$/.test(value.embarcadorId) ||
-      !Array.isArray(value.entregaIds) || value.entregaIds.length < 1 || value.entregaIds.length > 200 ||
-      value.entregaIds.some(id => typeof id !== "string" || !/^\d{44}$/.test(id)) ||
-      new Set(value.entregaIds).size !== value.entregaIds.length) {
+  if (typeof value.embarcadorId !== "string" || !/^\d{14}$/.test(value.embarcadorId)) {
     throw new HttpError(400, "Informe CNPJ do embarcador e de 1 a 200 chaves únicas de 44 dígitos");
   }
   if (value.formato !== undefined && value.formato !== "ZIP") throw new HttpError(400, "Formato disponível: ZIP");
-  const result: PackageRequest = { embarcadorId: value.embarcadorId, entregaIds: value.entregaIds };
+  const result: PackageRequest = { embarcadorId: value.embarcadorId };
+  if (value.entregaIds !== undefined) {
+    if (!Array.isArray(value.entregaIds) || value.entregaIds.length < 1 || value.entregaIds.length > MAX_ENTREGAS ||
+        value.entregaIds.some(id => typeof id !== "string" || !/^\d{44}$/.test(id)) ||
+        new Set(value.entregaIds).size !== value.entregaIds.length) {
+      throw new HttpError(400, "Informe CNPJ do embarcador e de 1 a 200 chaves únicas de 44 dígitos");
+    }
+    result.entregaIds = value.entregaIds;
+  }
   for (const field of ["inicio", "fim"] as const) {
     if (value[field] !== undefined) {
       const date = value[field];
@@ -62,6 +69,7 @@ export function parsePackageRequest(body: unknown): PackageRequest {
   if (Boolean(result.inicio) !== Boolean(result.fim) || (result.inicio && result.fim && result.inicio > result.fim)) {
     throw new HttpError(400, "Informe início e fim em ordem cronológica");
   }
+  if (!result.entregaIds && !result.inicio) throw new HttpError(400, "Informe as chaves das entregas ou o período");
   return result;
 }
 
@@ -87,11 +95,31 @@ export function createProofPackageService(deps: AppDependencies) {
     if (!mime) throw new HttpError(422, "Formato de comprovante inválido");
     return { bytes, extension: extensions[mime] };
   }
+  async function selectDeliveries(tenant: string, job: PackageJob, deadline: number) {
+    if (job.entregaIds) return job.entregaIds;
+    if (!job.inicio || !job.fim) throw new HttpError(400, "Informe o período das entregas");
+
+    const deliveries = deps.db.collection(`tenants/${tenant}/deliveries`)
+      .where("criadoEm", ">=", job.inicio)
+      .where("criadoEm", "<=", job.fim)
+      .select("status").stream() as AsyncIterable<QueryDocumentSnapshot>;
+    const ids: string[] = [];
+    for await (const delivery of deliveries) {
+      if (Date.now() > deadline) throw new HttpError(504, "Tempo de geração excedido");
+      if (delivery.get("status") === "CONFERIDO" && /^\d{44}$/.test(delivery.id) &&
+          delivery.id.slice(6, 20) === job.embarcadorId) {
+        ids.push(delivery.id);
+        if (ids.length > MAX_ENTREGAS) throw new HttpError(413, "Pacote excede 200 entregas; reduza o período");
+      }
+    }
+    if (!ids.length) throw new HttpError(422, "Nenhuma entrega conferida do embarcador no período");
+    return ids;
+  }
   async function collect(tenant: string, job: PackageJob): Promise<Entry[]> {
     const entries: Entry[] = [];
     let total = 0;
     const deadline = Date.now() + 5 * 60_000;
-    for (const id of job.entregaIds) {
+    for (const id of await selectDeliveries(tenant, job, deadline)) {
       if (Date.now() > deadline) throw new HttpError(504, "Tempo de geração excedido");
       const delivery = (await deps.db.doc(`tenants/${tenant}/deliveries/${id}`).get()).data();
       if (!delivery) throw new HttpError(404, "Entrega não encontrada no tenant");
