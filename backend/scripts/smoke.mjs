@@ -17,6 +17,37 @@ export async function smoke(base, expectedRevision, fetcher = fetch) {
   return result;
 }
 
+export async function verifyProofMedia(proof, fetcher = fetch) {
+  if (proof?.statusArquivo !== "DISPONIVEL" || proof.arquivoDisponivel !== true ||
+      typeof proof.arquivoUrl !== "string" || !(Date.parse(proof.expiraEm) > Date.now())) {
+    throw new Error("O detalhe de homologação não retornou acesso válido ao comprovante");
+  }
+  const url = URL.parse(proof.arquivoUrl);
+  if (url?.protocol !== "https:" || url.username || url.password) {
+    throw new Error("O detalhe de homologação retornou URL de comprovante inválida");
+  }
+  let response;
+  try {
+    response = await fetcher(url, { headers: { Range: "bytes=0-0" }, signal: AbortSignal.timeout(15_000), redirect: "error" });
+  } catch {
+    throw new Error("Falha de conexão ao verificar a mídia de homologação");
+  }
+  const reader = response.body?.getReader();
+  try {
+    const mime = response.headers.get("content-type")?.split(";")[0].trim();
+    if (!response.ok || !reader || !mime || !(mime.startsWith("image/") || mime === "application/pdf")) {
+      throw new Error("Resposta do armazenamento inválida");
+    }
+    const { value } = await reader.read();
+    if (!value?.length) throw new Error("Objeto vazio");
+  } catch {
+    throw new Error(`A mídia de homologação não pôde ser lida (HTTP ${response.status})`);
+  } finally {
+    await reader?.cancel().catch(() => undefined);
+  }
+  return { test: "leitura do comprovante pela URL assinada", status: response.status };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const base = process.argv[2] || process.env.TARGET_API_URL;
