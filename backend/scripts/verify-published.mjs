@@ -1,4 +1,4 @@
-import { smoke } from "./smoke.mjs";
+import { smoke, verifyProofMedia } from "./smoke.mjs";
 
 // Read-only acceptance: tokens belong to synthetic homologation users.
 try {
@@ -25,6 +25,9 @@ try {
     if (name === "listagem motorista") {
       const payload = JSON.parse(Buffer.from(process.env.TEST_DRIVER_TOKEN.split(".")[1], "base64url").toString());
       if (body.itens.some(item => item.driverId !== payload.sub)) throw new Error("Listagem retornou entrega de outro motorista");
+    }
+    if (name === "detalhe atribuído" && process.env.SMOKE_VERIFY_PROOF_MEDIA === "true") {
+      console.log(JSON.stringify(await verifyProofMedia(body.comprovante)));
     }
     console.log(JSON.stringify({ test: name, status: response.status }));
   }

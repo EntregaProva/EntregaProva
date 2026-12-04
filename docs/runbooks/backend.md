@@ -57,6 +57,12 @@ anon/authenticated não é necessário; não criar políticas públicas de leitu
 A chave secreta fica somente no backend. A autorização acontece antes do
 upload/assinatura: token Firebase verificado, tenant e motorista da entrega.
 O backend salva apenas o caminho privado e emite links por até 15 minutos.
+
+Para verificar também a leitura da foto em homologação, execute
+`node backend/scripts/verify-published.mjs` com `SMOKE_VERIFY_PROOF_MEDIA=true`,
+`TARGET_API_URL`, `TEST_DELIVERY_ID` e os quatro tokens de teste do script.
+Use uma entrega fictícia atribuída ao motorista de teste e com foto no bucket.
+O smoke lê o início do arquivo assinado e registra somente o status HTTP.
 Upload usa upsert=false e caminhos determinísticos; somente o erro específico
 de duplicata permite reutilizar o arquivo. Falha de credencial ou de bucket
 continua sendo erro, sem ser confundida com uma foto expirada.

@@ -49,9 +49,30 @@ describe("contrato da API de entregas", () => {
     } });
 
     await expect(getDelivery("a/b")).resolves.toMatchObject({
-      id: "a/b", status: "CONFERIDO", proof: { photoUrl: "https://storage/foto", receiverName: "João" },
+      id: "a/b", status: "CONFERIDO", proof: { photoUrl: "https://storage/foto", fileStatus: "DISPONIVEL", receiverName: "João" },
     });
     expect(apiFetch).toHaveBeenCalledWith("/deliveries/a%2Fb");
+  });
+
+  it.each(["SEM_ARQUIVO", "ARQUIVO_AUSENTE", "STORAGE_INDISPONIVEL"])(
+    "preserva XML e metadados quando a foto está no estado %s", async (statusArquivo) => {
+      apiFetch.mockResolvedValue({ id: "e-6", numeroNF: "26", destinatario: "Bia", status: "COMPROVADO", comprovante: {
+        arquivoDisponivel: false, arquivoUrl: null, expiraEm: null, statusArquivo,
+        recebedorNome: "Ana", dataHoraEntrega: "2026-11-18T10:00:00Z",
+      } });
+      const delivery = await getDelivery("e-6");
+      expect(delivery).toMatchObject({ invoiceNumber: "26", recipient: "Bia", proof: {
+        fileStatus: statusArquivo, receiverName: "Ana", capturedAt: "2026-11-18T10:00:00Z",
+      } });
+      expect(delivery.proof?.photoUrl).toBeUndefined();
+    },
+  );
+
+  it("adapta a resposta legada sem URL e sem diagnóstico estruturado", async () => {
+    apiFetch.mockResolvedValue({ id: "e-7", status: "COMPROVADO", comprovante: {
+      arquivoDisponivel: false, arquivoUrl: null, recebedorNome: "Ana",
+    } });
+    await expect(getDelivery("e-7")).resolves.toMatchObject({ proof: { fileStatus: "ARQUIVO_AUSENTE", receiverName: "Ana" } });
   });
 
   it("envia comprovante nos campos multipart e conserva a Idempotency-Key", async () => {

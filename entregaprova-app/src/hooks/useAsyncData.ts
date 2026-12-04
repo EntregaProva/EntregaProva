@@ -9,7 +9,7 @@ interface AsyncState<T> {
 
 // Carrega dados e informa os 3 estados da tela: carregando, erro ou dados.
 // Mantenha a referência do loader estável enquanto os parâmetros forem os mesmos.
-export function useAsyncData<T>(loader: () => Promise<T>) {
+export function useAsyncData<T>(loader: () => Promise<T>, keepDataOnError = false) {
   const [state, setState] = useState<AsyncState<T>>({ data: null, error: null, loading: true });
   const [tentativa, setTentativa] = useState(0);
 
@@ -21,12 +21,12 @@ export function useAsyncData<T>(loader: () => Promise<T>) {
         if (!cancelado) setState({ data, error: null, loading: false });
       })
       .catch((erro: unknown) => {
-        if (!cancelado) setState({ data: null, error: mensagemDoErro(erro), loading: false });
+        if (!cancelado) setState((s) => ({ data: keepDataOnError ? s.data : null, error: mensagemDoErro(erro), loading: false }));
       });
     return () => {
       cancelado = true;
     };
-  }, [loader, tentativa]);
+  }, [loader, tentativa, keepDataOnError]);
 
   const reload = useCallback(() => {
     setState((s) => ({ ...s, loading: true, error: null }));

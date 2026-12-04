@@ -6,12 +6,16 @@ import { parseNFeXML } from "../utils/xmlParser.js";
 import { HttpError } from "../utils/httpError.js";
 import { listTenantDeliveries } from "../services/delivery-list.service.js";
 import { listTenantPendingDeliveries } from "../services/delivery-aging.service.js";
+import { ProofObjectMissingError } from "../services/proof-storage.js";
 import { hasValidProofSignature } from "../utils/proofFile.js";
 
 const LEASE_MS = 60_000;
 export const SIGNED_URL_MS = 15 * 60 * 1000;
 const text = (value: unknown, max = 200): value is string =>
   typeof value === "string" && value.trim().length > 0 && value.length <= max;
+
+const unavailableProof = (statusArquivo: "SEM_ARQUIVO" | "ARQUIVO_AUSENTE" | "STORAGE_INDISPONIVEL") =>
+  ({ arquivoDisponivel: false, arquivoUrl: null, expiraEm: null, statusArquivo });
 
 export function createDeliveryControllers(deps: AppDependencies) {
   const wrap = (handler: RequestHandler): RequestHandler =>
@@ -96,11 +100,29 @@ export function createDeliveryControllers(deps: AppDependencies) {
     const result = { ...data };
     // Internal paths and upload reservations are never returned.
     delete result.uploadLease;
-    if (data.comprovante) {
-      const { arquivoPath, ...proof } = data.comprovante;
-      result.comprovante = { ...proof, ...await signed(arquivoPath) };
+    if (data.comprovante || data.status !== "PENDENTE") {
+      const { arquivoPath, ...proof } = data.comprovante ?? {};
+      let access;
+      if (typeof arquivoPath !== "string" || !arquivoPath.trim()) {
+        access = unavailableProof("SEM_ARQUIVO");
+      } else {
+        try {
+          const signedAccess = await signed(arquivoPath);
+          access = signedAccess.arquivoDisponivel
+            ? { ...signedAccess, statusArquivo: "DISPONIVEL" }
+            : unavailableProof("ARQUIVO_AUSENTE");
+        } catch (error) {
+          if (error instanceof ProofObjectMissingError) {
+            access = unavailableProof("ARQUIVO_AUSENTE");
+          } else {
+            deps.logger.error({ severity: "ERROR", event: "proof_access_failed", requestId: res.locals.requestId });
+            access = unavailableProof("STORAGE_INDISPONIVEL");
+          }
+        }
+      }
+      result.comprovante = { ...proof, ...access };
     }
-    res.json({ id: req.params.id, ...result });
+    res.set("Cache-Control", "no-store").json({ id: req.params.id, ...result });
   });
 
   const submitProof = wrap(async (req, res) => {

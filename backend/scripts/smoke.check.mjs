@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { smoke } from "./smoke.mjs";
+import { smoke, verifyProofMedia } from "./smoke.mjs";
 import { deployRender } from "./deploy-render.mjs";
 import { checkWebConfig } from "../../infra/deploy/check-web-config.mjs";
 import { cleanupProofs } from "./cleanup-proofs.mjs";
@@ -13,6 +13,23 @@ test("smoke exige JSON da API e SHA da revisão candidata", async () => {
   await assert.rejects(smoke("https://candidate.example", "sha-errado", valid), /outra revisão/);
   await assert.rejects(smoke("https://candidate.example", undefined, async () => new Response("<html>SPA</html>")), /Content-Type/);
   await assert.rejects(smoke("https://candidate.example", undefined, async () => Response.json({ status: "unavailable" }, { status: 503 })), /503/);
+});
+
+test("confere validade e leitura da URL assinada sem repassar o token da API", async () => {
+  const arquivoUrl = "https://storage.example/comprovante?token=synthetic";
+  const proof = { statusArquivo: "DISPONIVEL", arquivoDisponivel: true, arquivoUrl,
+    expiraEm: new Date(Date.now() + 30_000).toISOString() };
+  const fetcher = async (url, init) => {
+    assert.equal(url.href, arquivoUrl);
+    assert.equal(new Headers(init.headers).get("range"), "bytes=0-0");
+    assert.equal(new Headers(init.headers).get("authorization"), null);
+    return new Response(new Uint8Array([255]), { status: 206, headers: { "Content-Type": "image/jpeg" } });
+  };
+  assert.equal((await verifyProofMedia(proof, fetcher)).status, 206);
+  await assert.rejects(verifyProofMedia({ ...proof, expiraEm: "2000-01-01T00:00:00.000Z" }, fetcher), /acesso válido/);
+  await assert.rejects(verifyProofMedia(proof, async () => new Response(null, { status: 404 })), /HTTP 404/);
+  await assert.rejects(verifyProofMedia(proof, async () => { throw new Error(arquivoUrl); }),
+    error => error.message.includes("Falha de conexão") && !error.message.includes(arquivoUrl));
 });
 
 test("Render solicita o SHA aprovado e espera a revisão nova, sem confundir hook com deploy pronto", async () => {

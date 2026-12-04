@@ -35,7 +35,7 @@ export default function DeliveryDetailsPage({ id, onNavigate }: { id: string; on
             <div><dt>Importada em</dt><dd>{formatarDataHora(item.createdAt)}</dd></div>
           </dl>
           {item.rejectionReason && <div className="alert error"><strong>Motivo da rejeição</strong><p>{item.rejectionReason}</p></div>}
-          {item.proof && (photoFailed ? (
+          {item.proof?.photoUrl && (photoFailed ? (
             <StateMessage kind="error" message="Não foi possível abrir a foto do comprovante." onRetry={() => {
               setPhotoFailed(false);
               reload();
