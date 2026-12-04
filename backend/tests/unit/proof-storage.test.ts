@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "@supabase/supabase-js";
-import { createSupabaseProofStorage } from "../../src/services/proof-storage.js";
+import { createSupabaseProofStorage, ProofObjectMissingError } from "../../src/services/proof-storage.js";
 import { jpeg } from "../helpers.js";
 import { createRuntimeProofStorage } from "../../src/config/proof-storage.js";
 
@@ -74,10 +74,15 @@ describe("Adaptador Supabase com SDK real e transporte HTTP simulado", () => {
     await expect(storage.uploadIfAbsent(path, jpeg, "image/jpeg")).resolves.toBeUndefined();
   });
 
-  it("reconhece objeto ausente quando o código 404 vem no corpo legado", async () => {
+  it("confirma o bucket antes de interpretar um 404 legado como ausência do objeto", async () => {
     const { transport, storage } = fixture();
-    transport.mockResolvedValueOnce(Response.json({ statusCode: "404" }, { status: 400 }));
+    transport.mockResolvedValueOnce(Response.json({ statusCode: "404" }, { status: 400 }))
+      .mockResolvedValueOnce(Response.json({ id: "comprovantes" }));
     await expect(storage.exists(path)).resolves.toBe(false);
+
+    transport.mockResolvedValueOnce(Response.json({ statusCode: "404" }, { status: 404 }))
+      .mockResolvedValueOnce(failure("NoSuchBucket", 404));
+    await expect(storage.exists(path)).rejects.toMatchObject({ code: "NoSuchBucket" });
   });
 
   it("gera URL temporária por até 15 minutos e propaga erro de assinatura", async () => {
@@ -89,6 +94,8 @@ describe("Adaptador Supabase com SDK real e transporte HTTP simulado", () => {
     expect(sent.expiresIn).toBeLessThanOrEqual(900);
     transport.mockResolvedValueOnce(failure("AccessDenied", 403));
     await expect(storage.signedUrl(path, Date.now() + 900_000)).rejects.toMatchObject({ status: 403 });
+    transport.mockResolvedValueOnce(failure("NoSuchKey", 404));
+    await expect(storage.signedUrl(path, Date.now() + 900_000)).rejects.toBeInstanceOf(ProofObjectMissingError);
   });
 
   it("produção recusa bucket público ou sem restrições antes de iniciar o servidor", async () => {

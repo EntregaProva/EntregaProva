@@ -6,6 +6,8 @@ const storageCode = (error: unknown): string | undefined => {
   return undefined;
 };
 
+export class ProofObjectMissingError extends Error {}
+
 export interface ProofStorage {
   download(path: string): Promise<Buffer>;
   uploadIfAbsent(path: string, bytes: Buffer, contentType: string): Promise<void>;
@@ -60,11 +62,18 @@ export function createSupabaseProofStorage(client: SupabaseClient, bucket: strin
       const { error } = await files.info(path);
       if (!error) return true;
       const code = storageCode(error);
-      if (code === "NoSuchKey" || (!code && (error.status === 404 || String(error.statusCode) === "404"))) return false;
+      if (code === "NoSuchKey") return false;
+      if (!code && (error.status === 404 || String(error.statusCode) === "404")) {
+        // A resposta legada não identifica o recurso ausente.
+        const { data, error: bucketError } = await client.storage.getBucket(bucket);
+        if (bucketError) throw bucketError;
+        if (data?.id === bucket) return false;
+      }
       throw error;
     },
     async signedUrl(path, expires) {
       const { data, error } = await files.createSignedUrl(path, Math.max(1, Math.floor((expires - Date.now()) / 1000)));
+      if (storageCode(error) === "NoSuchKey") throw new ProofObjectMissingError("Arquivo do comprovante ausente");
       if (error) throw error;
       if (!data?.signedUrl) throw new Error("Assinatura de comprovante indisponível");
       return data.signedUrl;

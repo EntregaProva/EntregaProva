@@ -184,6 +184,22 @@ describe.skipIf(!emulatorsReady)("Integração real Auth + Firestore + Storage e
     expect(JSON.stringify(detail.body)).not.toContain("arquivoPath");
   }, 30_000);
 
+  it("mantém o detalhe e permite rejeitar após a remoção do arquivo no Storage Emulator", async () => {
+    expect((await importNote()).status).toBe(201);
+    expect((await proof()).status).toBe(200);
+    const [files] = await f.storage.bucket().getFiles({ prefix: `tenants/${f.tenant}/deliveries/${key}/` });
+    expect(files).toHaveLength(1);
+    await files[0].delete();
+
+    const detail = await request(f.app).get(`/api/v1/entregas/${key}`).auth(f.tokens.operator, { type: "bearer" });
+    expect(detail.status).toBe(200);
+    expect(detail.body).toMatchObject({ numeroNF: "1", status: "COMPROVADO", comprovante: {
+      statusArquivo: "ARQUIVO_AUSENTE", arquivoDisponivel: false, arquivoUrl: null,
+    } });
+    expect((await request(f.app).post(`/api/v1/entregas/${key}/conferencia`).auth(f.tokens.operator, { type: "bearer" })
+      .send({ decisao: "REJEITAR", motivo: "Solicito reenvio do comprovante" })).body.status).toBe("REJEITADO");
+  }, 30_000);
+
   it("US-04: agrupa limites de aging, valores e status, com filtros e isolamento", async () => {
     const get = (token = f.tokens.financeiro) => request(f.app).get("/api/v1/pendencias").auth(token, { type: "bearer" });
     const vazio = await get();
