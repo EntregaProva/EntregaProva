@@ -71,6 +71,25 @@ describe("US-05 - pacote pela API", () => {
     expect((await request(f.app).get(`${endpoint}/${body.id}/arquivo`)).status).toBe(403);
   });
 
+  it("gera resumo CSV sob demanda e registra seu hash no manifesto", async () => {
+    const f = prepared();
+    Object.assign(f.documents.get(path())!, { numeroNF: ' =TESTE("x","y")', valorTotal: 12.34 });
+    const created = await create(f, { ...input, formatoResumo: "CSV" });
+    expect(created.status).toBe(202);
+    const job = await finished(f, created.body.id);
+    const download = await getZip(f, job.urlDownload);
+    expect(download.status).toBe(200);
+    const files = unzipSync(download.body);
+    expect(Object.keys(files).sort()).toEqual([`fotos/${key}.jpg`, "manifesto.json", "resumo.csv"]);
+    const csv = strFromU8(files["resumo.csv"]);
+    expect(csv.trimEnd().split("\r\n")).toHaveLength(2);
+    expect(csv).toContain(`"${key}","' =TESTE(""x"",""y"")","12.34"`);
+    const manifest = JSON.parse(strFromU8(files["manifesto.json"]));
+    expect(manifest.arquivos).toContainEqual({
+      arquivo: "resumo.csv", sha256: createHash("sha256").update(files["resumo.csv"]).digest("hex"),
+    });
+  });
+
   it("permite ao financeiro gerar e consultar pacotes do próprio tenant sem liberar outras rotas", async () => {
     const f = prepared();
     f.users.financeiro = { uid: "finance-a", tenantId: "tenant-a", role: "financeiro" };
@@ -172,7 +191,7 @@ describe("US-05 - pacote pela API", () => {
   });
 
   it.each([null, {}, { ...input, entregaIds: [] }, { ...input, entregaIds: [key, key] },
-    { ...input, formato: "PDF" }, { ...input, inicio: "ontem" },
+    { ...input, formato: "PDF" }, { ...input, formatoResumo: "PDF" }, { ...input, inicio: "ontem" },
     { ...input, inicio: "2026-11-02T00:00:00.000Z" },
     { ...input, inicio: "2026-11-03T00:00:00.000Z", fim: "2026-11-02T00:00:00.000Z" },
   ])("recusa pedido inválido %j", body => { expect(() => parsePackageRequest(body)).toThrow(); });

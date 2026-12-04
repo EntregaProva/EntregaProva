@@ -3,6 +3,8 @@ import request from "supertest";
 import { emulatorsReady, emulatorFixture } from "./firebase.fixture.js";
 import { jpeg, key, xml } from "../helpers.js";
 import { createHash } from "node:crypto";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { unzipSync, strFromU8 } from "fflate";
 import { Timestamp } from "firebase-admin/firestore";
 
@@ -52,6 +54,23 @@ describe.skipIf(!emulatorsReady)("Integração real Auth + Firestore + Storage e
       await f.auth.deleteUser(uid);
     }
   });
+
+  it("conta registros legados sem imprimir seus dados ou gravar no Firestore", async () => {
+    const executar = () => promisify(execFile)(process.execPath, ["scripts/audit-registration-documents.mjs", "demo-entregaprova"]);
+    const contagem = (stdout: string) => JSON.parse(stdout).cadastrosComCampoDocumento as number;
+    const anterior = contagem((await executar()).stdout);
+    const ref = f.db.doc(`cadastrosPublicos/${f.tenant}`);
+    const outroRef = f.db.doc(`cadastrosPublicos/${f.otherTenant}`);
+    const legado = { documento: "DOCUMENTO LEGADO SINTÉTICO", tipo: "cpf" };
+    try {
+      await Promise.all([ref.create(legado), outroRef.create({ tipo: "cpf", documentoHash: "hash-sintetico" })]);
+      const { stdout } = await executar();
+      expect(JSON.parse(stdout)).toEqual({ cadastrosComCampoDocumento: anterior + 1 });
+      expect((await ref.get()).data()).toEqual(legado);
+    } finally {
+      await Promise.all([ref.delete(), outroRef.delete()]);
+    }
+  }, 15_000);
 
   it.each(["chaves", "período"])("US-05: baixa pacote com manifesto por %s usando os três emuladores", async (modo) => {
     expect((await importNote()).status).toBe(201);

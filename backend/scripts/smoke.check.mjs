@@ -51,7 +51,8 @@ test("jornada verifica a revisão, confere o comprovante e valida o ZIP do finan
   const signedUrl = "https://storage.example/comprovante?token=synthetic";
   const packageId = "12345678-1234-1234-1234-123456789abc";
   const packageRoute = `/api/v1/pacotes-comprovacao/${packageId}`;
-  let route, photo, key;
+  const enviadoEm = "2026-12-01T12:00:00.000Z";
+  let route, photo, key, idempotencyKey;
   const steps = [
     (url) => {
       assert.equal(url.pathname, "/healthz");
@@ -74,9 +75,16 @@ test("jornada verifica a revisão, confere o comprovante e valida o ZIP do finan
     async (url, init) => {
       assert.equal(url.pathname, `${route}/comprovantes`);
       assert.equal(init.headers.Authorization, `Bearer ${env.TEST_DRIVER_TOKEN}`);
-      assert.ok(init.headers["Idempotency-Key"]);
+      idempotencyKey = init.headers["Idempotency-Key"];
+      assert.ok(idempotencyKey);
       photo = await init.body.get("foto").arrayBuffer();
-      return Response.json({ status: "COMPROVADO" });
+      return Response.json({ id: key, status: "COMPROVADO", comprovante: { enviadoEm } });
+    },
+    async (url, init) => {
+      assert.equal(url.pathname, `${route}/comprovantes`);
+      assert.equal(init.headers["Idempotency-Key"], idempotencyKey);
+      assert.deepEqual(await init.body.get("foto").arrayBuffer(), photo);
+      return Response.json({ id: key, status: "COMPROVADO", comprovante: { enviadoEm } });
     },
     (url) => {
       assert.equal(url.pathname, route);
@@ -86,6 +94,28 @@ test("jornada verifica a revisão, confere o comprovante e valida o ZIP do finan
       assert.equal(url.href, signedUrl);
       assert.equal(new Headers(init.headers).has("authorization"), false);
       return new Response(photo);
+    },
+    (url, init) => {
+      assert.equal(url.pathname, `${route}/conferencia`);
+      const { decisao, motivo } = JSON.parse(init.body);
+      assert.equal(decisao, "REJEITAR");
+      assert.ok(motivo);
+      return Response.json({ status: "REJEITADO", conferencia: { motivoRejeicao: motivo } });
+    },
+    (url, init) => {
+      assert.equal(url.pathname, "/api/v1/pendencias");
+      assert.equal(url.searchParams.get("status"), "REJEITADO");
+      assert.equal(url.searchParams.get("embarcadorId"), key.slice(6, 20));
+      assert.equal(init.headers.Authorization, `Bearer ${env.TEST_FINANCE_TOKEN}`);
+      return Response.json({
+        itens: [{ entregaId: key, faixaAging: "ATE_3_DIAS" }],
+        totais: { totalPendentes: 1, valorRetido: 10 },
+      });
+    },
+    (url, init) => {
+      assert.equal(url.pathname, `${route}/comprovantes`);
+      assert.notEqual(init.headers["Idempotency-Key"], idempotencyKey);
+      return Response.json({ status: "COMPROVADO" });
     },
     (url, init) => {
       assert.equal(url.pathname, `${route}/conferencia`);
@@ -126,7 +156,7 @@ test("jornada verifica a revisão, confere o comprovante e valida o ZIP do finan
   };
 
   await assert.rejects(verifyJourney({ ...env, SMOKE_WRITE_ENABLED: "false" }, fetcher), /tenant dedicado/);
-  assert.equal(steps.length, 11);
+  assert.equal(steps.length, 15);
   await verifyJourney(env, fetcher, () => {}, { verifyPackage: true, wait: async () => {} });
   assert.equal(steps.length, 0);
 });

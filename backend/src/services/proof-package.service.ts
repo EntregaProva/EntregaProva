@@ -18,6 +18,7 @@ interface PackageRequest {
   entregaIds?: string[];
   inicio?: string;
   fim?: string;
+  formatoResumo?: "JSON" | "CSV";
 }
 interface Entry {
   id: string;
@@ -40,6 +41,13 @@ interface PackageJob extends PackageRequest {
 }
 const digest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
+function csvCell(value: string | number | null) {
+  const text = value === null ? "" : String(value);
+  // Quotes delimit the column, but spreadsheet software can still evaluate a formula.
+  const literal = typeof value === "string" && /^(?:\s*[=+\-@＝＋－＠]|[\t\r\n])/.test(text) ? "'" + text : text;
+  return '"' + literal.replace(/"/g, '""') + '"';
+}
+
 export function parsePackageRequest(body: unknown): PackageRequest {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new HttpError(400, "Pedido inválido");
   const value = body as Record<string, unknown>;
@@ -48,6 +56,12 @@ export function parsePackageRequest(body: unknown): PackageRequest {
   }
   if (value.formato !== undefined && value.formato !== "ZIP") throw new HttpError(400, "Formato disponível: ZIP");
   const result: PackageRequest = { embarcadorId: value.embarcadorId };
+  if (value.formatoResumo !== undefined) {
+    if (value.formatoResumo !== "JSON" && value.formatoResumo !== "CSV") {
+      throw new HttpError(400, "Formato de resumo disponível: JSON ou CSV");
+    }
+    result.formatoResumo = value.formatoResumo;
+  }
   if (value.entregaIds !== undefined) {
     if (!Array.isArray(value.entregaIds) || value.entregaIds.length < 1 || value.entregaIds.length > MAX_ENTREGAS ||
         value.entregaIds.some(id => typeof id !== "string" || !/^\d{44}$/.test(id)) ||
@@ -220,10 +234,18 @@ export function createProofPackageService(deps: AppDependencies) {
           quantidadeEntregas: job.entradas.length,
           valorTotal: job.entradas.reduce((sum, entry) => sum + Math.round(entry.valorTotal * 100), 0) / 100,
           entregas: job.entradas.map(({ id, numeroNF, valorTotal, criadoEm }) => ({ id, numeroNF, valorTotal, criadoEm })) };
-        const report = Buffer.from(JSON.stringify(summary, null, 2));
-        files["resumo.json"] = report;
+        const csv = job.formatoResumo === "CSV";
+        const reportName = csv ? "resumo.csv" : "resumo.json";
+        const report = Buffer.from(csv ? [
+          "pacoteId,embarcadorId,inicio,fim,quantidadeEntregas,valorTotalPacote,entregaId,numeroNF,valorTotalEntrega,criadoEm",
+          ...summary.entregas.map(entry => [
+            id, summary.embarcadorId, summary.inicio, summary.fim, summary.quantidadeEntregas,
+            summary.valorTotal, entry.id, entry.numeroNF, entry.valorTotal, entry.criadoEm,
+          ].map(csvCell).join(",")),
+        ].join("\r\n") + "\r\n" : JSON.stringify(summary, null, 2));
+        files[reportName] = report;
         files["manifesto.json"] = Buffer.from(JSON.stringify({ algoritmo: "SHA-256", arquivos: [
-          { arquivo: "resumo.json", sha256: digest(report) },
+          { arquivo: reportName, sha256: digest(report) },
           ...job.entradas.map(({ arquivo, sha256 }) => ({ arquivo, sha256 })),
         ] }, null, 2));
         return Buffer.from(zipSync(files, { level: 0 }));
