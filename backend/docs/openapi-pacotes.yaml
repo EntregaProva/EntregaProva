@@ -70,7 +70,7 @@ paths:
           description: HMAC-SHA256 vinculado a tenant, pacote e expiração
       responses:
         '200':
-          description: ZIP com resumo.json, fotos por chave e manifesto SHA-256
+          description: ZIP com resumo.json por padrão ou resumo.csv quando solicitado, fotos por chave e manifesto SHA-256
           content:
             application/zip:
               schema: { type: string, format: binary }
@@ -114,6 +114,11 @@ components:
           uniqueItems: true
           items: { type: string, pattern: '^\d{44}$' }
         formato: { type: string, enum: [ZIP], default: ZIP }
+        formatoResumo:
+          type: string
+          enum: [JSON, CSV]
+          default: JSON
+          description: Formato do resumo dentro do ZIP
         inicio:
           type: string
           format: date-time

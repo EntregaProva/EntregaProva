@@ -32,7 +32,11 @@ Os comprovantes continuam no bucket privado existente do Supabase em produção.
 
 ## Conteúdo e decisões de domínio
 
-O ZIP contém `resumo.json`, `manifesto.json` e `fotos/CHAVE44.ext`.
+Por padrão, o ZIP contém `resumo.json`, `manifesto.json` e `fotos/CHAVE44.ext`.
+Envie `"formatoResumo": "CSV"` para receber `resumo.csv` no ZIP. O CSV usa UTF-8,
+vírgula como separador de colunas e ponto nos valores decimais. Ao importar em
+uma planilha, selecione as colunas de chaves, CNPJ e número da nota como texto
+para preservar zeros à esquerda e todos os dígitos.
 O manifesto registra SHA-256 do resumo e de cada comprovante. O resumo inclui
 as notas, datas de importação, quantidade e valor total em reais.
 JPEG, PNG, WebP e PDF legado conservam a extensão correspondente ao conteúdo.
@@ -55,7 +59,7 @@ estado `FALHOU` com o motivo na consulta.
 O admin pode convidar membros com papel `financeiro` em `POST /api/v1/usuarios`.
 O papel é atribuído via custom claims quando a conta verificada aceita o convite
 e permite criar e consultar pacotes do próprio tenant.
-Esta versão gera ZIP. A opção PDF é recusada explicitamente com `400`.
+A API gera ZIP com resumo em JSON ou CSV. Pedidos de PDF recebem `400`.
 
 ## Processamento, retomada e integridade
 
@@ -87,7 +91,9 @@ emulados. O adaptador Supabase é verificado com SDK real e HTTP simulado.
 
 Em `backend/`, execute `npm run verify:package` com as variáveis de ambiente
 abaixo disponíveis no processo. A execução cria uma NF-e e um comprovante
-sintéticos, aprova a entrega, solicita o pacote e confere o ZIP e seus hashes.
+sintéticos, repete a chave de upload, rejeita a entrega com motivo, reenvia
+o comprovante e aprova. Com um token financeiro, a execução também verifica
+a pendência no aging. Por fim, solicita o pacote e confere o ZIP e seus hashes.
 
 | Variável | Valor |
 |---|---|

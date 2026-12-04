@@ -71,9 +71,16 @@ export async function verifyJourney(env = process.env, fetcher = fetch, log = co
   form.set("recebedor", "RECEBEDOR SINTETICO");
   form.set("dataHora", new Date().toISOString());
   form.set("foto", new Blob([foto], { type: "image/png" }), "sintetico.png");
-  await request("Envio de comprovante", `${rota}/comprovantes`, TEST_DRIVER_TOKEN, 200, {
-    method: "POST", headers: { "Idempotency-Key": randomUUID() }, body: form,
+  const enviarFoto = (etapa, idempotencyKey) => request(etapa, `${rota}/comprovantes`, TEST_DRIVER_TOKEN, 200, {
+    method: "POST", headers: { "Idempotency-Key": idempotencyKey }, body: form,
   });
+  const chaveEnvio = randomUUID();
+  const primeiroEnvio = await enviarFoto("Envio de comprovante", chaveEnvio);
+  const retry = await enviarFoto("Reenvio idempotente", chaveEnvio);
+  const enviadoEm = primeiroEnvio.comprovante?.enviadoEm;
+  if (!enviadoEm || retry.id !== chave || retry.comprovante?.enviadoEm !== enviadoEm) {
+    throw new Error("Reenvio não retornou o comprovante original");
+  }
   const detail = await request("Detalhe da entrega", rota, TEST_OPERATOR_TOKEN, 200);
   const link = new URL(detail.comprovante?.arquivoUrl);
   if (detail.status !== "COMPROVADO" || !detail.comprovante?.arquivoDisponivel ||
@@ -85,6 +92,25 @@ export async function verifyJourney(env = process.env, fetcher = fetch, log = co
     throw new Error("Os bytes recuperados diferem do comprovante enviado");
   }
   log("Leitura do comprovante: bytes conferidos");
+  if (verifyPackage) {
+    const motivo = "REJEICAO SINTETICA DE HOMOLOGACAO";
+    const rejeitada = await request("Rejeição", `${rota}/conferencia`, TEST_OPERATOR_TOKEN, 200, {
+      method: "POST", headers: json, body: JSON.stringify({ decisao: "REJEITAR", motivo }),
+    });
+    if (rejeitada.status !== "REJEITADO" || rejeitada.conferencia?.motivoRejeicao !== motivo) {
+      throw new Error("Rejeição não registrou o motivo esperado");
+    }
+    if (financeToken) {
+      const filtros = new URLSearchParams({ embarcadorId: chave.slice(6, 20), status: "REJEITADO", tamanhoPagina: "100" });
+      const aging = await request("Aging do financeiro", `/api/v1/pendencias?${filtros}`, financeToken, 200);
+      if (!aging.itens?.some(item => item.entregaId === chave && item.faixaAging === "ATE_3_DIAS") ||
+          !(aging.totais?.totalPendentes >= 1) || !(aging.totais?.valorRetido >= 10)) {
+        throw new Error("Aging não contabilizou a entrega sintética rejeitada");
+      }
+    }
+    const novaFoto = await enviarFoto("Novo envio após rejeição", randomUUID());
+    if (novaFoto.status !== "COMPROVADO") throw new Error("Rejeição não permitiu novo comprovante");
+  }
   const result = await request("Conferência", `${rota}/conferencia`, TEST_OPERATOR_TOKEN, 200, {
     method: "POST", headers: json, body: JSON.stringify({ decisao: "APROVAR" }),
   });

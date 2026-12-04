@@ -55,6 +55,10 @@ somente `documentoHash`, um HMAC-SHA256 vinculado à conta e ao tipo de document
 Use 32 bytes aleatórios em hexadecimal, mantidos como segredo do ambiente.
 Sem uma chave válida, o cadastro permanece disponível e descarta o documento
 sem gravar hash. Registros antigos requerem uma decisão de migração ou descarte.
+Para levantar o volume, execute `npm run audit:registration-documents -- <id-do-projeto>`
+com uma credencial de leitura do Firestore. O comando conta registros em que
+o campo legado `documento` existe, inclusive se estiver nulo. A agregação retorna
+somente o total e não edita os registros.
 
 ## Validações e comprovantes
 
