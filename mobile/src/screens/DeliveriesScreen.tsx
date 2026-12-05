@@ -13,13 +13,14 @@ const statusText: Record<DeliveryStatus, [string, string, string]> = {
   REJEITADO: ["Comprovante rejeitado", "#FDEAEA", colors.red],
 };
 
-function Status({ status }: { status: DeliveryStatus }) {
+export function DeliveryStatusBadge({ status }: { status: DeliveryStatus }) {
   const [label, backgroundColor, color] = statusText[status] ?? [status, colors.pale, colors.navy];
   return <Text style={[ui.label, { alignSelf: "flex-start", paddingHorizontal: 9, paddingVertical: 4, borderRadius: 6, color, backgroundColor }]}>{label}</Text>;
 }
 
-export default function DeliveriesScreen({ user, onOpen, notice, onScan, created }: {
-  user: User; onOpen: (delivery: Delivery) => void; notice: string; onScan: () => void; created?: Delivery;
+export default function DeliveriesScreen({ user, onOpen, notice = "", created, status, onStatus, onBack }: {
+  user: User; onOpen: (delivery: Delivery) => void; notice?: string; created?: Delivery;
+  status?: DeliveryStatus; onStatus?: (status: "PENDENTE" | "REJEITADO") => void; onBack?: () => void;
 }) {
   const [items, setItems] = useState<Delivery[]>(() => created ? [created] : []);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -29,7 +30,7 @@ export default function DeliveriesScreen({ user, onOpen, notice, onScan, created
 
   useEffect(() => {
     const request = new AbortController();
-    void listDeliveries(user, query.cursor, request.signal).then(page => {
+    void listDeliveries(user, query.cursor, request.signal, status).then(page => {
       if (request.signal.aborted) return;
       setItems(previous => query.cursor ? Array.from(new Map([...previous, ...page.itens].map(item => [item.id, item])).values()) : page.itens);
       setCursor(page.proximoCursor);
@@ -39,7 +40,7 @@ export default function DeliveriesScreen({ user, onOpen, notice, onScan, created
       if (!request.signal.aborted) setLoading(false);
     });
     return () => request.abort();
-  }, [user, query]);
+  }, [user, query, status]);
 
   function reload(next: string | null) {
     setLoading(true);
@@ -52,15 +53,20 @@ export default function DeliveriesScreen({ user, onOpen, notice, onScan, created
       keyExtractor={item => item.id} refreshing={loading && items.length > 0} onRefresh={() => reload(null)}
       ListHeaderComponent={
         <View style={{ gap: 8 }}>
-          <Text accessibilityRole="header" style={ui.title}>Minhas entregas</Text>
-          <Text style={ui.muted}>Consulte suas entregas e registre os comprovantes.</Text>
-          <Button label="Escanear novo canhoto" onPress={onScan} />
+          {onBack ? <Button label="Voltar à captura" secondary onPress={onBack} /> : null}
+          <Text accessibilityRole="header" style={ui.title}>{onStatus ? "Entregas para captura" : "Minhas entregas"}</Text>
+          {onStatus ? (
+            <View style={[ui.row, { justifyContent: "flex-start", flexWrap: "wrap" }]}>
+              <Button label="Pendentes" secondary={status !== "PENDENTE"} onPress={() => onStatus("PENDENTE")} />
+              <Button label="Rejeitadas" secondary={status !== "REJEITADO"} onPress={() => onStatus("REJEITADO")} />
+            </View>
+          ) : <Text style={ui.muted}>Consulte suas entregas e registre os comprovantes.</Text>}
           {notice ? <Text accessibilityRole="alert" style={[ui.label, { color: colors.green }]}>{notice}</Text> : null}
           {error ? <><ErrorBox>{error}</ErrorBox><Button label="Tentar novamente" secondary onPress={() => reload(null)} /></> : null}
         </View>
       }
       ListEmptyComponent={loading ? <Loading label="Carregando entregas..." /> : !error ? (
-        <View style={ui.card}><Text style={ui.heading}>Nenhuma entrega atribuída</Text><Text style={ui.muted}>Novas entregas aparecem aqui assim que forem atribuídas a você.</Text></View>
+        <View style={ui.card}><Text style={ui.heading}>{onStatus ? "Nenhuma entrega neste status" : "Nenhuma entrega atribuída"}</Text></View>
       ) : undefined}
       renderItem={({ item }) => {
         const reason = rejectionReason(item);
@@ -69,7 +75,7 @@ export default function DeliveriesScreen({ user, onOpen, notice, onScan, created
             style={({ pressed }) => [ui.card, pressed && { borderColor: colors.blue, backgroundColor: colors.pale }]}>
             <Text style={ui.heading}>{deliveryTitle(item)}</Text>
             <Text style={ui.text}>{item.destinatario || "Destinatário não informado"}</Text>
-            <Status status={item.status} />
+            <DeliveryStatusBadge status={item.status} />
             {reason ? <Text style={ui.text}>{reason}</Text> : null}
           </Pressable>
         );
@@ -141,11 +147,11 @@ export function DeliveryDetail({ user, initial, onBack, onCapture }: {
 
   return (
     <ScrollView style={ui.fill} contentContainerStyle={ui.content}>
-      <Button label="Voltar para entregas" secondary onPress={onBack} />
+      <Button label="Voltar" secondary onPress={onBack} />
       <Text accessibilityRole="header" style={ui.title}>Detalhes da entrega</Text>
       <View style={ui.card}>
         <Text style={ui.heading}>{deliveryTitle(delivery)}</Text>
-        <Status status={delivery.status} />
+        <DeliveryStatusBadge status={delivery.status} />
         {reason ? <ErrorBox>{reason}</ErrorBox> : null}
         {canCapture(delivery) && !loading && !error ? (
           <Button label={delivery.status === "REJEITADO" ? "Reenviar comprovante" : "Capturar comprovante"}

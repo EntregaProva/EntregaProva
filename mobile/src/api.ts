@@ -1,6 +1,6 @@
 import { fetch } from "expo/fetch";
 import type { User } from "@firebase/auth";
-import { ApiError, apiResponseError, deliveryListPath, type Delivery } from "./delivery-contract";
+import { ApiError, apiResponseError, deliveryListPath, type Delivery, type DeliveryStatus } from "./delivery-contract";
 import { withTimeout } from "./timeout";
 import { documentFields, type StandaloneFields } from "./standalone-receipt";
 
@@ -29,8 +29,15 @@ export function messageFor(error: unknown) {
   return error instanceof ApiError ? error.message : "Não foi possível conectar à API. Verifique sua conexão e tente novamente.";
 }
 
-export function listDeliveries(user: User, cursor: string | null, signal?: AbortSignal) {
-  return request<{ itens: Delivery[]; proximoCursor: string | null }>(user, deliveryListPath(cursor), { signal });
+export function pingApi(parent: AbortSignal) {
+  return withTimeout(async signal => {
+    const response = await fetch(`${apiBase}/api/v1/health`, { signal });
+    return response.ok && (await response.json() as { status?: string }).status === "ok";
+  }, 7_000, parent);
+}
+
+export function listDeliveries(user: User, cursor: string | null, signal?: AbortSignal, status?: DeliveryStatus) {
+  return request<{ itens: Delivery[]; proximoCursor: string | null }>(user, deliveryListPath(cursor, status), { signal });
 }
 
 export function getDelivery(user: User, id: string, signal?: AbortSignal) {

@@ -6,6 +6,8 @@ test("usa o cursor informado pela API na próxima página", () => {
   const cursor = "1".repeat(44);
   assert.equal(deliveryListPath(null), "/deliveries");
   assert.equal(deliveryListPath(cursor), `/deliveries?cursor=${cursor}`);
+  assert.equal(deliveryListPath(null, "PENDENTE"), "/deliveries?status=PENDENTE");
+  assert.equal(deliveryListPath("v1.token", "REJEITADO"), "/deliveries?cursor=v1.token&status=REJEITADO");
 });
 
 test("lê o motivo da lista e do detalhe somente para entregas rejeitadas", () => {
