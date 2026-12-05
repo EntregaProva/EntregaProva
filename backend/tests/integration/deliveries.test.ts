@@ -200,6 +200,26 @@ describe.skipIf(!emulatorsReady)("Integração real Auth + Firestore + Storage e
       .send({ decisao: "REJEITAR", motivo: "Solicito reenvio do comprovante" })).body.status).toBe("REJEITADO");
   }, 30_000);
 
+  it("confirma o reenvio da mesma chave depois de perder a resposta e a entrega ser conferida", async () => {
+    expect((await importNote()).status).toBe(201);
+    f.signer.mockRejectedValueOnce(new Error("Assinatura indisponível no primeiro envio"));
+    expect((await proof()).status).toBe(200); // O cliente pode perder esta resposta mesmo com a gravação concluída.
+    const check = await request(f.app).post(`/api/v1/entregas/${key}/conferencia`).auth(f.tokens.operator, { type: "bearer" })
+      .send({ decisao: "APROVAR" });
+    expect(check.body.status).toBe("CONFERIDO");
+
+    f.signer.mockRejectedValueOnce(new Error("Assinatura indisponível na confirmação"));
+    const replay = await proof();
+    expect(replay.status).toBe(200);
+    expect(replay.body).toMatchObject({ id: key, status: "COMPROVADO", comprovante: {
+      statusArquivo: "STORAGE_INDISPONIVEL", arquivoDisponivel: false, arquivoUrl: null,
+    } });
+    const saved = await f.db.doc(`tenants/${f.tenant}/deliveries/${key}`).get();
+    expect(saved.get("status")).toBe("CONFERIDO");
+    const [files] = await f.storage.bucket().getFiles({ prefix: `tenants/${f.tenant}/deliveries/${key}/` });
+    expect(files).toHaveLength(1);
+  }, 30_000);
+
   it("US-04: agrupa limites de aging, valores e status, com filtros e isolamento", async () => {
     const get = (token = f.tokens.financeiro) => request(f.app).get("/api/v1/pendencias").auth(token, { type: "bearer" });
     const vazio = await get();

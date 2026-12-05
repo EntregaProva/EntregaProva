@@ -100,7 +100,11 @@ describe("Operação, privacidade e comprovantes", () => {
     expect(detail.status).toBe(200);
     expect(detail.body.comprovante).toMatchObject({ arquivoDisponivel: false, arquivoUrl: null, expiraEm: null });
     expect(JSON.stringify(detail.body)).not.toContain("arquivoPath");
-    expect((await upload(f)).status).toBe(410);
+    const retry = await upload(f);
+    expect(retry.status).toBe(200);
+    expect(retry.body).toMatchObject({ status: "COMPROVADO", comprovante: {
+      statusArquivo: "ARQUIVO_AUSENTE", arquivoDisponivel: false, arquivoUrl: null, expiraEm: null,
+    } });
     expect(f.save).toHaveBeenCalledTimes(1);
     expect(f.documents.get(path())?.status).toBe("COMPROVADO");
   });

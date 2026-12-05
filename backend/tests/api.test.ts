@@ -387,11 +387,27 @@ describe("US-02 - envio de comprovante", () => {
     expect([...f.objects.keys()]).toEqual([storedPath]);
   });
 
-  it("CT-43: se a assinatura da URL falha, a nova tentativa devolve o resultado sem reenviar o arquivo", async () => {
-    f.sign.mockRejectedValueOnce(new Error("sign failed"));
+  it("CT-43: confirma o upload e o replay mesmo com falha de assinatura", async () => {
+    f.sign.mockRejectedValueOnce(new Error("sign failed")).mockRejectedValueOnce(new Error("sign failed"));
+    const initial = await enviarComprovante();
+    expect(initial.status).toBe(200);
+    expect(initial.body).toMatchObject({ id: key, status: "COMPROVADO", comprovante: {
+      arquivoDisponivel: false, arquivoUrl: null, expiraEm: null, statusArquivo: "STORAGE_INDISPONIVEL",
+    } });
+    expect(f.documents.get(path())).toMatchObject({ status: "COMPROVADO", uploadLease: null });
+    expect(f.documents.get(caminhoIdempotencia("upload-1"))?.state).toBe("completed");
+    const replay = await enviarComprovante();
+    expect(replay.status).toBe(200);
+    expect(replay.body).toEqual(initial.body);
+    expect((await enviarComprovante()).body.comprovante.statusArquivo).toBe("DISPONIVEL");
+    expect(f.save).toHaveBeenCalledTimes(1);
+  });
 
-    expect((await enviarComprovante()).status).toBe(500);
-    expect((await enviarComprovante()).status).toBe(200);
+  it("identifica o conflito de estado de uma nova tentativa com outra chave", async () => {
+    await enviarComprovante();
+    const conflict = await enviarComprovante({ idem: "outra-chave" });
+    expect(conflict.status).toBe(409);
+    expect(conflict.body).toMatchObject({ code: "ESTADO_ENTREGA_INCOMPATIVEL" });
     expect(f.save).toHaveBeenCalledTimes(1);
   });
 });

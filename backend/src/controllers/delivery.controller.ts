@@ -32,13 +32,18 @@ export function createDeliveryControllers(deps: AppDependencies) {
     }
     return data;
   };
-  const signed = async (path: string) => {
-    if (!await deps.proofStorage.exists(path)) {
-      return { arquivoDisponivel: false, arquivoUrl: null, expiraEm: null };
+  const readProofAccess = async (path: unknown, requestId: string) => {
+    if (typeof path !== "string" || !path.trim()) return unavailableProof("SEM_ARQUIVO");
+    try {
+      if (!await deps.proofStorage.exists(path)) return unavailableProof("ARQUIVO_AUSENTE");
+      const expires = Date.now() + SIGNED_URL_MS;
+      const arquivoUrl = await deps.proofStorage.signedUrl(path, expires);
+      return { arquivoDisponivel: true, arquivoUrl, expiraEm: new Date(expires).toISOString(), statusArquivo: "DISPONIVEL" };
+    } catch (error) {
+      if (error instanceof ProofObjectMissingError) return unavailableProof("ARQUIVO_AUSENTE");
+      deps.logger.error({ severity: "ERROR", event: "proof_access_failed", requestId });
+      return unavailableProof("STORAGE_INDISPONIVEL");
     }
-    const expires = Date.now() + SIGNED_URL_MS;
-    const arquivoUrl = await deps.proofStorage.signedUrl(path, expires);
-    return { arquivoDisponivel: true, arquivoUrl, expiraEm: new Date(expires).toISOString() };
   };
 
   const authorizeDelivery = wrap(async (req, _res, next) => {
@@ -102,25 +107,7 @@ export function createDeliveryControllers(deps: AppDependencies) {
     delete result.uploadLease;
     if (data.comprovante || data.status !== "PENDENTE") {
       const { arquivoPath, ...proof } = data.comprovante ?? {};
-      let access;
-      if (typeof arquivoPath !== "string" || !arquivoPath.trim()) {
-        access = unavailableProof("SEM_ARQUIVO");
-      } else {
-        try {
-          const signedAccess = await signed(arquivoPath);
-          access = signedAccess.arquivoDisponivel
-            ? { ...signedAccess, statusArquivo: "DISPONIVEL" }
-            : unavailableProof("ARQUIVO_AUSENTE");
-        } catch (error) {
-          if (error instanceof ProofObjectMissingError) {
-            access = unavailableProof("ARQUIVO_AUSENTE");
-          } else {
-            deps.logger.error({ severity: "ERROR", event: "proof_access_failed", requestId: res.locals.requestId });
-            access = unavailableProof("STORAGE_INDISPONIVEL");
-          }
-        }
-      }
-      result.comprovante = { ...proof, ...access };
+      result.comprovante = { ...proof, ...await readProofAccess(arquivoPath, res.locals.requestId) };
     }
     res.set("Cache-Control", "no-store").json({ id: req.params.id, ...result });
   });
@@ -163,7 +150,7 @@ export function createDeliveryControllers(deps: AppDependencies) {
         throw new HttpError(409, "Upload em andamento; repita a mesma chave após a conclusão", "UPLOAD_EM_ANDAMENTO");
       }
       if (!["PENDENTE", "REJEITADO"].includes(delivery.status)) {
-        throw new HttpError(409, "Estado da entrega não permite novo comprovante");
+        throw new HttpError(409, "Estado da entrega não permite novo comprovante", "ESTADO_ENTREGA_INCOMPATIVEL");
       }
       const leaseUntil = Date.now() + LEASE_MS;
       const reservedFingerprint = previous?.fingerprint ?? fingerprint;
@@ -205,10 +192,9 @@ export function createDeliveryControllers(deps: AppDependencies) {
         throw error;
       }
     }
-    const { arquivoPath, ...publicProof } = proof;
-    const access = await signed(arquivoPath);
-    if (!access.arquivoDisponivel) throw new HttpError(410, "Arquivo do comprovante não está mais disponível");
-    res.json({
+    const { arquivoPath, ...publicProof } = proof ?? {};
+    const access = await readProofAccess(arquivoPath, res.locals.requestId);
+    res.set("Cache-Control", "no-store").json({
       message: "Comprovante registrado com sucesso", id: req.params.id, status: "COMPROVADO",
       comprovante: { ...publicProof, ...access },
     });
