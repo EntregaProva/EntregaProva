@@ -4,13 +4,14 @@ import { useAsyncData } from "./useAsyncData.ts";
 
 export function useDeliveryPages(status?: DeliveryStatus,
   loadPage: ((cursor: string | null, status?: DeliveryStatus) =>
-    Promise<Awaited<ReturnType<typeof listDeliveries>> & { cachedAt?: number }>) = listDeliveries) {
+    Promise<Awaited<ReturnType<typeof listDeliveries>> & { cachedAt?: number }>) = listDeliveries,
+  refreshSignal?: object) {
   const [filter, setFilter] = useState<{ status?: DeliveryStatus; cursors: Array<string | null> }>({ status, cursors: [null] });
   const cursors = filter.status === status ? filter.cursors : [null];
   if (filter.status !== status) setFilter({ status, cursors });
   const cursor = cursors[cursors.length - 1];
   const load = useCallback(async () => ({ cursor, status, ...await loadPage(cursor, status) }), [cursor, status, loadPage]);
-  const { data, error, loading, reload } = useAsyncData(load);
+  const { data, error, loading, reload } = useAsyncData(load, false, refreshSignal);
   const page = data?.cursor === cursor && data.status === status ? data : null;
   const nextCursor = page?.nextCursor;
 

@@ -7,9 +7,13 @@ import { useAsyncData } from "../hooks/useAsyncData.ts";
 import { followAppLink, routePath, type Navigate } from "../routing.ts";
 import { infoDoStatus } from "../status.ts";
 
-export default function DeliveryDetailsPage({ id, onNavigate }: { id: string; onNavigate: Navigate }) {
+export default function DeliveryDetailsPage({ id, onNavigate, refreshSignal }: {
+  id: string;
+  onNavigate: Navigate;
+  refreshSignal?: object;
+}) {
   const load = useCallback(() => getDelivery(id), [id]);
-  const { data: item, error, loading, reload } = useAsyncData(load);
+  const { data: item, error, loading, reload } = useAsyncData(load, false, refreshSignal);
   const { role } = useAuth();
   const [photoFailed, setPhotoFailed] = useState(false);
   const canCapture = (role === "driver" || role === "admin") && (item?.status === "PENDENTE" || item?.status === "REJEITADO");

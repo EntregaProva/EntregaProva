@@ -66,10 +66,11 @@ function Shell() {
         <main className="main">
           <TopBar view={view} />
           {captureSession && <ProofQueueStatus queue={queue} />}
-          {view === "visao" && <OverviewPage onNavigate={navigate} />}
+          {view === "visao" && <OverviewPage onNavigate={navigate} refreshSignal={queue.resolution} />}
           {view === "entregas" && (deliveryId
-            ? <DeliveryDetailsPage key={deliveryId} id={deliveryId} onNavigate={navigate} />
-            : <DeliveriesPage onNavigate={navigate} />)}
+            ? <DeliveryDetailsPage key={deliveryId} id={deliveryId} onNavigate={navigate}
+              refreshSignal={queue.resolution?.deliveryId === deliveryId ? queue.resolution : undefined} />
+            : <DeliveriesPage onNavigate={navigate} refreshSignal={queue.resolution} />)}
           {view === "importar" && <ImportXmlPage onNavigate={navigate} />}
           {view === "capturar" && captureSession && <CapturePage key={proofScope(captureSession)}
             onNavigate={navigate} deliveryId={deliveryId} beforeLeave={beforeLeave} session={captureSession} queue={queue} />}

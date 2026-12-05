@@ -6,8 +6,8 @@ import { useAuth } from "../auth/useAuth.ts";
 import DeliveriesTable from "../components/DeliveriesTable.tsx";
 import type { Navigate } from "../routing.ts";
 
-export default function DeliveriesPage({ onNavigate }: { onNavigate: Navigate }) {
-  const { data, error, loading, reload, pagination } = useDeliveryPages();
+export default function DeliveriesPage({ onNavigate, refreshSignal }: { onNavigate: Navigate; refreshSignal?: object }) {
+  const { data, error, loading, reload, pagination } = useDeliveryPages(undefined, undefined, refreshSignal);
   const { role } = useAuth();
   const canImport = role === "admin" || role === "operator";
 
