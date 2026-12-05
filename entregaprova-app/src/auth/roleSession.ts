@@ -1,4 +1,4 @@
-export type AppRole = "admin" | "operator" | "driver";
+export type AppRole = "admin" | "operator" | "driver" | "financeiro";
 
 export interface RoleSession {
   uid: string;
@@ -8,7 +8,7 @@ export interface RoleSession {
 
 export function sessionFromClaims(uid: string, claims: Record<string, unknown>): RoleSession | null {
   const { tenantId, role } = claims;
-  if (role !== "admin" && role !== "operator" && role !== "driver") return null;
+  if (role !== "admin" && role !== "operator" && role !== "driver" && role !== "financeiro") return null;
   if (typeof tenantId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(tenantId)) return null;
   return { uid, tenantId, role };
 }

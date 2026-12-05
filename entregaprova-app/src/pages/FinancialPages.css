@@ -1,0 +1,91 @@
+.financial-section {
+  min-width: 0;
+  margin-bottom: 16px;
+}
+
+.financial-section h2 {
+  color: var(--navy);
+  font-size: 16px;
+  margin: 0 0 12px;
+}
+
+.financial-fields,
+.financial-metrics,
+.financial-bands {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: 12px;
+}
+
+.financial-fields label {
+  display: grid;
+  gap: 5px;
+  color: var(--navy);
+  font-weight: 600;
+}
+
+.financial-fields :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  padding: 8px 10px;
+}
+
+.financial-section .form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.financial-metrics {
+  margin: 0 0 16px;
+}
+
+.financial-metrics > div {
+  padding: 14px;
+}
+
+.financial-metrics dt,
+.financial-bands span,
+.financial-section tbody small {
+  color: var(--muted);
+}
+
+.financial-metrics dd {
+  margin: 5px 0 0;
+  color: var(--navy);
+  font-size: 20px;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+
+.financial-bands {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.financial-bands span,
+.financial-section tbody small {
+  display: block;
+  font-weight: 400;
+}
+
+.financial-section :is(th, td) {
+  padding: 10px;
+  text-align: left;
+}
+
+.financial-section tbody th {
+  color: var(--navy);
+}
+
+.financial-key {
+  font-family: monospace;
+}

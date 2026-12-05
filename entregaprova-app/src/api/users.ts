@@ -1,6 +1,6 @@
 import { ApiError, apiFetch } from "./client.ts";
 
-export type RegistrationRole = "operator" | "driver";
+export type RegistrationRole = "operator" | "driver" | "financeiro";
 
 export type RegistrationResult = { codigo: string; expiraEm: string } | { uid: string; role: RegistrationRole };
 

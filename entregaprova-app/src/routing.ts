@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
-import type { View } from "./views.ts";
+import { TITULO, type View } from "./views.ts";
 
-const VIEWS = ["visao", "entregas", "importar", "capturar", "conferir", "usuarios"] as const;
+const VIEWS = Object.keys(TITULO) as View[];
 const DETAIL_VIEWS = new Set<View>(["entregas", "capturar", "conferir"]);
 const HISTORY_KEY = "entregaprovaIndex";
 

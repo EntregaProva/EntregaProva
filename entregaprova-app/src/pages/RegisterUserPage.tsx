@@ -50,9 +50,10 @@ export default function RegisterUserPage() {
           onChange={event => { setEmail(event.target.value); setCreated(null); }} disabled={saving} />
         <label htmlFor="novo-usuario-papel">Papel</label>
         <select id="novo-usuario-papel" value={role} disabled={saving}
-          onChange={event => { setRole(event.target.value === "driver" ? "driver" : "operator"); setCreated(null); }}>
+          onChange={event => { setRole(event.target.value as RegistrationRole); setCreated(null); }}>
           <option value="operator">Operador</option>
           <option value="driver">Motorista</option>
+          <option value="financeiro">Financeiro</option>
         </select>
         <div className="form-actions">
           <button className="button primary" type="submit" disabled={saving}>

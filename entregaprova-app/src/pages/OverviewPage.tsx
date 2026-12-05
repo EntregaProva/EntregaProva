@@ -2,6 +2,7 @@ import { getDeliverySummary, type Delivery, type DeliverySummary } from "../api/
 import Icon, { type IconName } from "../components/Icon.tsx";
 import StateMessage from "../components/StateMessage.tsx";
 import { useAuth } from "../auth/useAuth.ts";
+import type { AppRole } from "../auth/roleSession.ts";
 import { useAsyncData } from "../hooks/useAsyncData.ts";
 import { useDeliveryPages } from "../hooks/useDeliveryPages.ts";
 import { formatarDataHora } from "../format.ts";
@@ -10,8 +11,9 @@ import type { View } from "../views.ts";
 import "./OverviewPage.css";
 
 type Action = { view: View; title: string; description: string; icon: IconName };
+type OverviewRole = Exclude<AppRole, "financeiro">;
 
-function acoesParaPapel(role: "admin" | "operator" | "driver", pendentes: number, conferencia: number): Action[] {
+function acoesParaPapel(role: OverviewRole, pendentes: number, conferencia: number): Action[] {
   if (role === "driver") {
     return [
       { view: "capturar", title: "Registrar comprovante", description: pendentes ? `${pendentes} entrega(s) precisam de foto.` : "Envie a foto e os dados de recebimento.", icon: "camera" },
@@ -49,17 +51,16 @@ function RecentDelivery({ delivery }: { delivery: Delivery }) {
   );
 }
 
-export default function OverviewPage({ onNavigate, refreshSignal }: {
+export default function OverviewPage({ role, onNavigate, refreshSignal }: {
+  role: OverviewRole;
   onNavigate: (view: View) => void;
   refreshSignal?: object;
 }) {
-  const { role, user } = useAuth();
+  const { user } = useAuth();
   const { data, error, loading, reload } = useDeliveryPages(undefined, undefined, refreshSignal);
   const summary = useAsyncData(getDeliverySummary, false, refreshSignal);
   const deliveries = data ?? [];
   const metrics = resumoDeStatus(summary.data);
-  if (!role) return null;
-
   const status = summary.data?.porStatus;
   const pendentes = status ? status.PENDENTE + status.REJEITADO : 0;
   const conferencia = status?.COMPROVADO ?? 0;
