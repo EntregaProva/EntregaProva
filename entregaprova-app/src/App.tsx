@@ -68,7 +68,10 @@ function Shell() {
         <main className="main">
           <TopBar view={view} />
           {captureSession && <ProofQueueStatus queue={queue} />}
-          {view === "visao" && role !== "financeiro" && <OverviewPage role={role} onNavigate={navigate} refreshSignal={queue.resolution} />}
+          {view === "visao" && session && role !== "financeiro" && (
+            <OverviewPage key={JSON.stringify([session.tenantId, session.uid, role])} role={role}
+              onNavigate={navigate} refreshSignal={queue.resolution} />
+          )}
           {view === "entregas" && (deliveryId
             ? <DeliveryDetailsPage key={deliveryId} id={deliveryId} onNavigate={navigate}
               refreshSignal={queue.resolution?.deliveryId === deliveryId ? queue.resolution : undefined} />
