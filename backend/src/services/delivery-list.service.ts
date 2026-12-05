@@ -10,6 +10,7 @@ import type {
 } from "../middlewares/auth.middleware.js";
 
 import { HttpError } from "../utils/httpError.js";
+import { isDeliveryId } from "../utils/deliveryId.js";
 
 const VALID_STATUSES = [
   "PENDENTE",
@@ -18,7 +19,6 @@ const VALID_STATUSES = [
   "REJEITADO",
 ] as const;
 
-const DELIVERY_ID = /^\d{44}$/;
 type Cursor = [createdAt: string, id: string];
 const invalidCursor = () => new HttpError(400, "cursor inválido", "CURSOR_INVALIDO");
 
@@ -28,13 +28,13 @@ function isCanonicalDate(value: unknown): value is string {
 }
 
 function decodeCursor(value: string): string | Cursor {
-  if (DELIVERY_ID.test(value)) return value;
+  if (/^\d{44}$/.test(value)) return value; // Cursor legado.
   const encoded = /^v1\.([A-Za-z0-9_-]{1,120})$/.exec(value)?.[1];
   if (encoded) {
     try {
       const data: unknown = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
       if (Array.isArray(data) && data.length === 2 && isCanonicalDate(data[0]) &&
-          typeof data[1] === "string" && DELIVERY_ID.test(data[1])) {
+          typeof data[1] === "string" && isDeliveryId(data[1])) {
         return [data[0], data[1]];
       }
     } catch {
@@ -121,6 +121,7 @@ function toListItem(doc: QueryDocumentSnapshot) {
     id: doc.id,
     chaveNFe: data.chaveNFe,
     numeroNF: data.numeroNF,
+    ...(data.identificacaoDocumento ? { identificacaoDocumento: data.identificacaoDocumento } : {}),
     emitente: data.emitente ?? null,
     destinatario: data.destinatario,
     valorTotal: data.valorTotal,

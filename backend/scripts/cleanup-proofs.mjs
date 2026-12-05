@@ -15,7 +15,7 @@ export async function cleanupProofs(client, bucket, { apply = false, now = Date.
         if (item.name.includes("/") || item.name === "." || item.name === "..") throw new Error("Caminho de arquivo inválido");
         if (!item.id) {
           if (path.split("/").length < 6) await walk(path);
-        } else if (/^tenants\/[A-Za-z0-9_-]{1,128}\/deliveries\/\d{44}\/proofs\/[a-f0-9]{64}$/.test(path) && Date.parse(item.created_at) < cutoff) {
+        } else if (isProofPath(path) && Date.parse(item.created_at) < cutoff) {
           expired.push(path);
         }
       }
@@ -30,6 +30,10 @@ export async function cleanupProofs(client, bucket, { apply = false, now = Date.
     }
   }
   return { mode: apply ? "apply" : "dry-run", retentionDays: 60, expired: expired.length };
+}
+
+function isProofPath(path) {
+  return /^tenants\/[A-Za-z0-9_-]{1,128}\/deliveries\/(?:\d{44}|avulso_[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})\/proofs\/[a-f0-9]{64}$/.test(path);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
