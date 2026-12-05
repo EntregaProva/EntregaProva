@@ -1,10 +1,28 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { RequestHandler } from "express";
 import type { AppDependencies } from "../dependencies.js";
+import { findActiveDrivers } from "../services/driver-search.service.js";
 import { HttpError } from "../utils/httpError.js";
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const validadeMs = 7 * 24 * 60 * 60 * 1000;
+
+export function searchDriversController({ auth }: AppDependencies): RequestHandler {
+  return async (req, res, next) => {
+    try {
+      res.set("Cache-Control", "no-store");
+      if (!req.user) throw new HttpError(401, "Autenticação obrigatória");
+      if (req.query.tenantId !== undefined || req.body?.tenantId !== undefined) {
+        throw new HttpError(400, "A empresa é definida pela sessão autenticada.");
+      }
+      const q = req.query.q ?? "";
+      if (typeof q !== "string" || q.length > 254) throw new HttpError(400, "Informe um nome ou e-mail válido.");
+      res.json({ itens: await findActiveDrivers(auth, req.user.tenantId, q) });
+    } catch (error) {
+      next(error);
+    }
+  };
+}
 
 export function createUserController({ auth, db }: AppDependencies): RequestHandler {
   return async (req, res, next) => {

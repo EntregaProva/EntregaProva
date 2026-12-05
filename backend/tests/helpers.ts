@@ -73,7 +73,7 @@ export function fixture() {
   });
   const logger = { info: vi.fn(), error: vi.fn() };
   const deps = {
-    auth: { verifyIdToken, getUser }, db: { doc, runTransaction },
+    auth: { verifyIdToken, getUser, listUsers: vi.fn(async () => ({ users: [] })) }, db: { doc, runTransaction },
     proofStorage: createEmulatorProofStorage({ bucket: () => ({ file: (name: string) => ({
       exists: async () => [objects.has(name)],
       download: async () => {
