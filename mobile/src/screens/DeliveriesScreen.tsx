@@ -110,11 +110,15 @@ export function DeliveryDetail({ user, initial, onBack, onCapture }: {
       <View style={ui.card}>
         <Text style={ui.heading}>NF-e {delivery.numeroNF || delivery.chaveNFe.slice(-8)}</Text>
         <Status status={delivery.status} />
+        {reason ? <ErrorBox>{reason}</ErrorBox> : null}
+        {canCapture(delivery) && !loading && !error ? (
+          <Button label={delivery.status === "REJEITADO" ? "Reenviar comprovante" : "Capturar comprovante"}
+            onPress={() => onCapture(delivery)} />
+        ) : null}
         <Text style={ui.label}>Destinatário</Text>
         <Text style={ui.text}>{delivery.destinatario || "Não informado"}</Text>
         <Text style={ui.label}>Chave da NF-e</Text>
         <Text selectable style={ui.muted}>{delivery.chaveNFe}</Text>
-        {reason ? <ErrorBox>{reason}</ErrorBox> : null}
       </View>
       {loading ? <Loading label="Carregando detalhes..." /> : null}
       {error ? <><ErrorBox>{error}</ErrorBox><Button label="Tentar novamente" secondary onPress={refresh} /></> : null}
@@ -127,7 +131,6 @@ export function DeliveryDetail({ user, initial, onBack, onCapture }: {
         </View>
       ) : null}
       {photoFailed ? <><ErrorBox>Não foi possível abrir a foto do comprovante.</ErrorBox><Button label="Atualizar foto" secondary onPress={refresh} /></> : null}
-      {canCapture(delivery) && !loading && !error ? <Button label="Capturar comprovante" onPress={() => onCapture(delivery)} /> : null}
     </ScrollView>
   );
 }
