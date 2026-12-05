@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, BackHandler, Image, Linking, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { CameraView, useCameraPermissions, type CameraCapturedPicture } from "expo-camera";
 import { randomUUID } from "expo-crypto";
@@ -19,6 +19,7 @@ type CaptureProps = {
 
 export default function CaptureScreen({ user, delivery, onBack, onComplete }: CaptureProps) {
   const [shot, setShot] = useState<Shot | null>(null);
+  const retake = useCallback(() => setShot(null), []);
   useEffect(() => () => { if (shot) discardPhoto(shot.uri); }, [shot]);
 
   if (Platform.OS === "web") {
@@ -28,7 +29,7 @@ export default function CaptureScreen({ user, delivery, onBack, onComplete }: Ca
   }
   if (shot) {
     return <ReviewShot key={shot.uri} shot={shot} user={user} delivery={delivery}
-      onBack={onBack} onRetake={() => setShot(null)} onComplete={onComplete} />;
+      onBack={onBack} onRetake={retake} onComplete={onComplete} />;
   }
   return <TakePicture onBack={onBack} onPicture={setShot} />;
 }
@@ -149,15 +150,19 @@ function ReviewShot({ shot, user, delivery, onBack, onRetake, onComplete }: Capt
       const found = suggestion.receiver || (!delivery && suggestion.document);
       setOcrStatus(found ? "Confira os dados lidos antes de enviar." : "Preencha os campos manualmente.");
     }).catch(() => { if (active) setOcrStatus("Leitura indisponível. Preencha os campos manualmente."); });
+    return () => { active = false; };
+  }, [shot.uri, delivery]);
+
+  useEffect(() => {
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (!inFlight.current) onBack();
+      if (!inFlight.current) {
+        if (retrySameProof) onBack();
+        else onRetake();
+      }
       return true;
     });
-    return () => {
-      active = false;
-      back.remove();
-    };
-  }, [shot.uri, onBack, delivery]);
+    return () => back.remove();
+  }, [onBack, onRetake, retrySameProof]);
 
   useEffect(() => () => { if (prepared.current) discardPhoto(prepared.current.uri); }, []);
 

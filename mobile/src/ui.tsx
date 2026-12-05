@@ -35,8 +35,8 @@ const styles = StyleSheet.create({
   alert: { padding: 12, borderRadius: 9, backgroundColor: "#FFF1F1", borderColor: "#F3CDCD", borderWidth: 1 },
 });
 
-export function Logo() {
-  return <Image source={require("../assets/logo.png")} style={ui.logo} resizeMode="contain" accessibilityLabel="EntregaProva" />;
+export function Logo({ compact = false }: { compact?: boolean }) {
+  return <Image source={require("../assets/logo.png")} style={[ui.logo, compact && { width: 110, height: 36 }]} resizeMode="contain" accessibilityLabel="EntregaProva" />;
 }
 
 export function Button({ label, onPress, secondary, disabled }: {
