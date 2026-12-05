@@ -6,10 +6,10 @@ import Sidebar from "./Sidebar.tsx";
 
 describe("navegação do portal", () => {
   it.each<{ role: AppRole; views: View[] }>([
-    { role: "admin", views: ["visao", "entregas", "importar", "capturar", "conferir", "pendencias", "usuarios"] },
-    { role: "operator", views: ["visao", "entregas", "importar", "conferir"] },
+    { role: "admin", views: ["visao", "entregas", "importar", "capturar", "conferir", "pendencias", "pacotes", "usuarios"] },
+    { role: "operator", views: ["visao", "entregas", "importar", "conferir", "pacotes"] },
     { role: "driver", views: ["visao", "entregas", "capturar"] },
-    { role: "financeiro", views: ["pendencias"] },
+    { role: "financeiro", views: ["pendencias", "pacotes"] },
   ])("renderiza os destinos e marca a página atual para $role", ({ role, views }) => {
     const active = role === "financeiro" ? "pendencias" : "entregas";
     const markup = renderToStaticMarkup(<Sidebar role={role} view={active} onNavigate={() => undefined} />);

@@ -89,3 +89,19 @@
 .financial-key {
   font-family: monospace;
 }
+
+.package-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin: 0;
+}
+
+.package-details dt {
+  color: var(--muted);
+}
+
+.package-details dd {
+  margin: 3px 0 0;
+  font-weight: 600;
+}

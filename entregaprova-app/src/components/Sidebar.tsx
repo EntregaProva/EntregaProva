@@ -17,6 +17,7 @@ const ITENS: { view: View; icon: IconName; label: string }[] = [
   { view: "capturar", icon: "camera", label: "Capturar comprovante" },
   { view: "conferir", icon: "review", label: "Conferir comprovantes" },
   { view: "pendencias", icon: "clock", label: "Pendências" },
+  { view: "pacotes", icon: "warehouse", label: "Pacotes de comprovação" },
   { view: "usuarios", icon: "users", label: "Cadastrar usuário" },
 ];
 
