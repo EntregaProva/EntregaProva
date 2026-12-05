@@ -6,7 +6,8 @@ const DEADLINE_MS = 45_000;
 const RETRYABLE_STATUSES = new Set([500, 502, 503, 504]);
 const TRANSIENT_PROOF_CODES = new Set(["UPLOAD_EM_ANDAMENTO", "RESERVA_UPLOAD_ALTERADA"]);
 
-export const apiHealthUrl = API_URL + API_PREFIX + "/health";
+export const apiUrl = (path: string) => API_URL + API_PREFIX + path;
+export const apiHealthUrl = apiUrl("/health");
 
 export class ApiError extends Error {
   constructor(public readonly status: number, message: string, public readonly code?: string) {
@@ -140,7 +141,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}, options:
       let res: Response | undefined;
       const waking = canRetry && setTimeout(() => options.onWaking?.(true), 3000);
       try {
-        res = await fetch(API_URL + API_PREFIX + path, { ...init, headers: new Headers(headers), signal });
+        res = await fetch(apiUrl(path), { ...init, headers: new Headers(headers), signal });
       } catch {
         signal.throwIfAborted();
         if (!canRetry || (retryProof && transientRetries > 0)) {

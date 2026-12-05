@@ -4,12 +4,13 @@ import { fixture, key } from "../helpers.js";
 
 it("mantém o formato da listagem mesmo sem entregas", async () => {
     const f = fixture();
+    const query = {
+        orderBy: () => query,
+        limit: () => query,
+        get: async () => ({ docs: [] }),
+    };
     Object.assign(f.deps.db, {
-        collection: () => ({
-            orderBy: () => ({
-                limit: () => ({ get: async () => ({ docs: [] }) }),
-            }),
-        }),
+        collection: () => query,
     });
 
     const res = await request(f.app)

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { AppRole } from "../auth/roleSession.ts";
 import { VIEWS_BY_ROLE, type View } from "../views.ts";
 import { followAppLink, routePath } from "../routing.ts";
 import Icon, { type IconName } from "./Icon.tsx";
 
 interface SidebarProps {
   view: View;
-  role: "admin" | "operator" | "driver";
+  role: AppRole;
   onNavigate: (view: View) => void;
 }
 
@@ -15,11 +16,14 @@ const ITENS: { view: View; icon: IconName; label: string }[] = [
   { view: "importar", icon: "document", label: "Importar XML" },
   { view: "capturar", icon: "camera", label: "Capturar comprovante" },
   { view: "conferir", icon: "review", label: "Conferir comprovantes" },
+  { view: "pendencias", icon: "clock", label: "Pendências" },
+  { view: "pacotes", icon: "warehouse", label: "Pacotes de comprovação" },
   { view: "usuarios", icon: "users", label: "Cadastrar usuário" },
 ];
 
 export default function Sidebar({ view, role, onNavigate }: SidebarProps) {
   const allowedViews: readonly View[] = VIEWS_BY_ROLE[role];
+  const home = VIEWS_BY_ROLE[role][0];
   const [menuOpen, setMenuOpen] = useState(false);
   const sidebar = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -71,9 +75,9 @@ export default function Sidebar({ view, role, onNavigate }: SidebarProps) {
       <div className="sidebar-header">
         <a
           className="brand"
-          href={routePath("visao")}
+          href={routePath(home)}
           aria-label="EntregaProva - início"
-          onClick={(event) => followAppLink(event, () => navigate("visao"))}
+          onClick={(event) => followAppLink(event, () => navigate(home))}
         >
           <img src="/logo-entregaprova.png" alt="EntregaProva" className="brand-logo" />
         </a>

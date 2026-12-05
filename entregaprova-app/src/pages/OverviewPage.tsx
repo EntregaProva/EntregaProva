@@ -1,8 +1,9 @@
-import { useMemo } from "react";
-import type { Delivery } from "../api/deliveries.ts";
+import { getDeliverySummary, type Delivery, type DeliverySummary } from "../api/deliveries.ts";
 import Icon, { type IconName } from "../components/Icon.tsx";
 import StateMessage from "../components/StateMessage.tsx";
 import { useAuth } from "../auth/useAuth.ts";
+import type { AppRole } from "../auth/roleSession.ts";
+import { useAsyncData } from "../hooks/useAsyncData.ts";
 import { useDeliveryPages } from "../hooks/useDeliveryPages.ts";
 import { formatarDataHora } from "../format.ts";
 import { infoDoStatus } from "../status.ts";
@@ -10,35 +11,28 @@ import type { View } from "../views.ts";
 import "./OverviewPage.css";
 
 type Action = { view: View; title: string; description: string; icon: IconName };
+type OverviewRole = Exclude<AppRole, "financeiro">;
 
-function resumoDasEntregas(deliveries: Delivery[]) {
-  return {
-    total: deliveries.length,
-    pendentes: deliveries.filter((delivery) => delivery.status === "PENDENTE" || delivery.status === "REJEITADO").length,
-    conferencia: deliveries.filter((delivery) => delivery.status === "COMPROVADO").length,
-    concluidas: deliveries.filter((delivery) => delivery.status === "CONFERIDO").length,
-  };
-}
-
-function acoesParaPapel(role: "admin" | "operator" | "driver", resumo: ReturnType<typeof resumoDasEntregas>): Action[] {
+function acoesParaPapel(role: OverviewRole, pendentes: number, conferencia: number): Action[] {
   if (role === "driver") {
     return [
-      { view: "capturar", title: "Registrar comprovante", description: resumo.pendentes ? `${resumo.pendentes} entrega(s) precisam de foto nesta página.` : "Envie a foto e os dados de recebimento." , icon: "camera" },
+      { view: "capturar", title: "Registrar comprovante", description: pendentes ? `${pendentes} entrega(s) precisam de foto.` : "Envie a foto e os dados de recebimento.", icon: "camera" },
       { view: "entregas", title: "Ver minhas entregas", description: "Consulte o status das entregas atribuídas a você.", icon: "deliveries" },
     ];
   }
   return [
     { view: "importar", title: "Importar NF-e", description: "Envie um XML e prepare novas entregas.", icon: "document" },
-    { view: "conferir", title: "Conferir comprovantes", description: resumo.conferencia ? `${resumo.conferencia} comprovante(s) aguardam conferência nesta página.` : "Revise os comprovantes recebidos.", icon: "review" },
+    { view: "conferir", title: "Conferir comprovantes", description: conferencia ? `${conferencia} comprovante(s) aguardam conferência.` : "Revise os comprovantes recebidos.", icon: "review" },
   ];
 }
 
-function resumoDeStatus(deliveries: Delivery[]) {
+function resumoDeStatus(summary: DeliverySummary | null) {
+  const status = summary?.porStatus;
   return [
-    { label: "Entregas nesta página", value: deliveries.length, icon: "deliveries" as const, tone: "blue" },
-    { label: "Aguardando comprovante", value: deliveries.filter((item) => item.status === "PENDENTE" || item.status === "REJEITADO").length, icon: "camera" as const, tone: "amber" },
-    { label: "Aguardando conferência", value: deliveries.filter((item) => item.status === "COMPROVADO").length, icon: "review" as const, tone: "violet" },
-    { label: "Conferidas", value: deliveries.filter((item) => item.status === "CONFERIDO").length, icon: "check" as const, tone: "green" },
+    { label: "Total de entregas", value: summary?.total, icon: "deliveries" as const, tone: "blue" },
+    { label: "Aguardando comprovante", value: status && status.PENDENTE + status.REJEITADO, icon: "camera" as const, tone: "amber" },
+    { label: "Aguardando conferência", value: status?.COMPROVADO, icon: "review" as const, tone: "violet" },
+    { label: "Conferidas", value: status?.CONFERIDO, icon: "check" as const, tone: "green" },
   ];
 }
 
@@ -57,21 +51,23 @@ function RecentDelivery({ delivery }: { delivery: Delivery }) {
   );
 }
 
-export default function OverviewPage({ onNavigate, refreshSignal }: {
+export default function OverviewPage({ role, onNavigate, refreshSignal }: {
+  role: OverviewRole;
   onNavigate: (view: View) => void;
   refreshSignal?: object;
 }) {
-  const { role, user } = useAuth();
+  const { user } = useAuth();
   const { data, error, loading, reload } = useDeliveryPages(undefined, undefined, refreshSignal);
-  const deliveries = useMemo(() => data ?? [], [data]);
-  const resumo = useMemo(() => resumoDasEntregas(deliveries), [deliveries]);
-  const metrics = useMemo(() => resumoDeStatus(deliveries), [deliveries]);
-  if (!role) return null;
-
-  const actions = acoesParaPapel(role, resumo);
+  const summary = useAsyncData(getDeliverySummary, false, refreshSignal);
+  const deliveries = data ?? [];
+  const metrics = resumoDeStatus(summary.data);
+  const status = summary.data?.porStatus;
+  const pendentes = status ? status.PENDENTE + status.REJEITADO : 0;
+  const conferencia = status?.COMPROVADO ?? 0;
+  const actions = acoesParaPapel(role, pendentes, conferencia);
   const mainAction = role === "driver"
-    ? (resumo.pendentes ? actions[0] : actions[1])
-    : (resumo.conferencia ? actions[1] : actions[0]);
+    ? (pendentes ? actions[0] : actions[1])
+    : (conferencia ? actions[1] : actions[0]);
   const firstName = user?.displayName?.trim().split(/\s+/)[0];
 
   return (
@@ -83,21 +79,22 @@ export default function OverviewPage({ onNavigate, refreshSignal }: {
           <p>Acompanhe cada entrega e encontre a próxima etapa da sua rotina.</p>
         </div>
         <button type="button" className="overview-welcome-action" onClick={() => onNavigate(mainAction.view)}>
-          {role === "driver" ? "Continuar minhas entregas" : resumo.conferencia ? "Conferir comprovantes" : "Importar NF-e"}
+          {role === "driver" ? "Continuar minhas entregas" : mainAction.title}
           <Icon name="arrow" size={18} />
         </button>
         <div className="overview-welcome-mark" aria-hidden="true"><Icon name="route" size={116} /></div>
       </section>
 
-      <section className="overview-metrics" aria-label="Resumo da página de entregas carregada">
+      <section className="overview-metrics" aria-label="Resumo das entregas" aria-busy={summary.loading}>
         {metrics.map((metric) => (
           <article className="overview-metric" key={metric.label}>
             <span className={`overview-metric-icon ${metric.tone}`}><Icon name={metric.icon} size={19} /></span>
-            <div><p>{metric.label}</p><strong>{loading ? "—" : metric.value}</strong></div>
+            <div><p>{metric.label}</p><strong>{metric.value?.toLocaleString("pt-BR") ?? "—"}</strong></div>
           </article>
         ))}
-        <p className="overview-metric-note">Os indicadores refletem os registros da página carregada.</p>
       </section>
+      {summary.loading && !summary.data && <StateMessage kind="loading" message="Carregando os indicadores..." />}
+      {summary.error && <StateMessage kind="error" message={`Indicadores indisponíveis. ${summary.error}`} onRetry={summary.reload} />}
 
       <div className="overview-content-grid">
         <section className="overview-panel overview-recent-panel" aria-labelledby="overview-recent-title">

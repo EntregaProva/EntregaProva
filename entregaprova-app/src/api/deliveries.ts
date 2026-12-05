@@ -3,6 +3,15 @@ import { apiFetch, type ApiSession } from "./client.ts";
 export type DeliveryStatus = "PENDENTE" | "COMPROVADO" | "CONFERIDO" | "REJEITADO";
 const DELIVERY_STATUSES: readonly DeliveryStatus[] = ["PENDENTE", "COMPROVADO", "CONFERIDO", "REJEITADO"];
 
+export interface DeliverySummary {
+  total: number;
+  porStatus: Record<DeliveryStatus, number>;
+}
+
+export function getDeliverySummary() {
+  return apiFetch<DeliverySummary>("/entregas/resumo");
+}
+
 type ProofFileStatus = "DISPONIVEL" | "SEM_ARQUIVO" | "ARQUIVO_AUSENTE" | "STORAGE_INDISPONIVEL";
 
 export interface Proof {

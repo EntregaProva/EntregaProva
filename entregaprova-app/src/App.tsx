@@ -14,6 +14,8 @@ import DeliveryDetailsPage from "./pages/DeliveryDetailsPage.tsx";
 import ImportXmlPage from "./pages/ImportXmlPage.tsx";
 import LoginPage from "./pages/LoginPage.tsx";
 import OverviewPage from "./pages/OverviewPage.tsx";
+import PendingDeliveriesPage from "./pages/PendingDeliveriesPage.tsx";
+import ProofPackagesPage from "./pages/ProofPackagesPage.tsx";
 import RegisterUserPage from "./pages/RegisterUserPage.tsx";
 import ReviewPage from "./pages/ReviewPage.tsx";
 import { useAppRoute, type Navigate } from "./routing.ts";
@@ -66,7 +68,10 @@ function Shell() {
         <main className="main">
           <TopBar view={view} />
           {captureSession && <ProofQueueStatus queue={queue} />}
-          {view === "visao" && <OverviewPage onNavigate={navigate} refreshSignal={queue.resolution} />}
+          {view === "visao" && session && role !== "financeiro" && (
+            <OverviewPage key={JSON.stringify([session.tenantId, session.uid, role])} role={role}
+              onNavigate={navigate} refreshSignal={queue.resolution} />
+          )}
           {view === "entregas" && (deliveryId
             ? <DeliveryDetailsPage key={deliveryId} id={deliveryId} onNavigate={navigate}
               refreshSignal={queue.resolution?.deliveryId === deliveryId ? queue.resolution : undefined} />
@@ -76,6 +81,8 @@ function Shell() {
           {view === "capturar" && captureSession && <CapturePage key={proofScope(captureSession)}
             onNavigate={navigate} deliveryId={deliveryId} beforeLeave={beforeLeave} session={captureSession} queue={queue} />}
           {view === "conferir" && <ReviewPage onNavigate={navigate} deliveryId={deliveryId} />}
+          {view === "pendencias" && session && <PendingDeliveriesPage key={proofScope(session)} refreshSignal={queue.resolution} />}
+          {view === "pacotes" && session && <ProofPackagesPage key={proofScope(session)} scope={proofScope(session)} />}
           {view === "usuarios" && <RegisterUserPage />}
           <footer>© 2026 EntregaProva · Da entrega à comprovação, sem perder o controle.</footer>
         </main>

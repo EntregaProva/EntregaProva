@@ -29,6 +29,7 @@ const PROTECTED_ROUTES: Record<string, Role[]> = {
   "GET /api/v1/pendencias": ["admin", "financeiro"],
 
   "GET /api/v1/entregas": ["admin", "operator", "driver"],
+  "GET /api/v1/entregas/resumo": ["admin", "operator", "driver"],
   "GET /api/v1/deliveries": ["admin", "operator", "driver"],
   "GET /api/v1/entregas/:id": ["admin", "operator", "driver"],
   "GET /api/v1/deliveries/:id": ["admin", "operator", "driver"],

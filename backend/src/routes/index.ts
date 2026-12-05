@@ -23,6 +23,7 @@ export function createRoutes(deps: AppDependencies) {
   routes.get("/pacotes-comprovacao/:id", authorizePackages, packages.get);
   routes.get("/pendencias", requireRole(["admin", "financeiro"]), c.listPendingDeliveries);
   routes.get(["/entregas", "/deliveries"], requireRole(["admin", "operator", "driver"]), c.listDeliveries);
+  routes.get("/entregas/resumo", requireRole(["admin", "operator", "driver"]), c.summarizeDeliveries);
   routes.post(["/deliveries/xml", "/entregas/xml"], requireRole(["admin", "operator"]), c.importXML);
   routes.get(["/deliveries/:id", "/entregas/:id"], requireRole(["admin", "operator", "driver"]), c.authorizeDelivery, c.getDelivery);
   routes.post("/deliveries/:id/proof", requireRole(["driver", "admin"]), c.authorizeDelivery,

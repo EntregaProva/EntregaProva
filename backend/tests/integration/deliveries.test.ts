@@ -6,7 +6,8 @@ import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { unzipSync, strFromU8 } from "fflate";
-import { Timestamp } from "firebase-admin/firestore";
+import { deleteApp, initializeApp } from "firebase-admin/app";
+import { getFirestore, Timestamp } from "firebase-admin/firestore";
 
 if (process.env.CI && !emulatorsReady) throw new Error("CI precisa exercitar Auth, Firestore e Storage emulados");
 
@@ -167,18 +168,83 @@ describe.skipIf(!emulatorsReady)("Integração real Auth + Firestore + Storage e
   });
 
   it("CT-14: operador pagina com cursor e combina filtros no Firestore", async () => {
-    const ids = [1, 2, 3].map(n => String(n).padStart(44, "0"));
-    for (const id of ids) await f.db.doc(`tenants/${f.tenant}/deliveries/${id}`).set({ driverId: f.driverId, status: "COMPROVADO" });
+    const ids = [1, 2, 3, 4].map(n => String(n).padStart(44, "0"));
+    const collection = f.db.collection(`tenants/${f.tenant}/deliveries`);
+    const dezembro = "2026-12-05T00:00:00.000Z";
+    await Promise.all([
+      collection.doc(ids[0]).set({ driverId: f.driverId, status: "COMPROVADO", criadoEm: dezembro }),
+      collection.doc(ids[1]).set({ driverId: f.driverId, status: "COMPROVADO", criadoEm: dezembro }),
+      collection.doc(ids[2]).set({ driverId: f.driverId, status: "COMPROVADO", criadoEm: "2026-11-20T00:00:00.000Z" }),
+      collection.doc(ids[3]).set({ status: "REJEITADO", criadoEm: dezembro }),
+    ]);
     const get = (query: string) => request(f.app).get(`/api/v1/entregas?status=COMPROVADO&limit=2${query}`).auth(f.tokens.operator, { type: "bearer" });
     const first = await get("");
     expect(first.status).toBe(200);
-    expect(first.body.itens.map((item: { id: string }) => item.id)).toEqual(ids.slice(0, 2));
+    expect(first.body.itens.map((item: { id: string }) => item.id)).toEqual([ids[1], ids[0]]);
     const second = await get(`&cursor=${first.body.proximoCursor}`);
     expect(second.status).toBe(200);
-    expect(second.body.itens.map((item: { id: string }) => item.id)).toEqual(ids.slice(2));
+    expect(second.body.itens.map((item: { id: string }) => item.id)).toEqual([ids[2]]);
     expect(second.body.proximoCursor).toBeNull();
+    expect((await get(`&cursor=${ids[0]}`)).body).toEqual(second.body);
+    expect((await get("&cursor=v1.invalido")).body.code).toBe("CURSOR_INVALIDO");
+    const driverList = (cursor?: string) => request(f.app).get("/api/v1/entregas")
+      .query({ status: "COMPROVADO", ...(cursor ? { cursor } : {}) }).auth(f.tokens.driver, { type: "bearer" });
+    expect((await driverList()).body.itens.map((item: { id: string }) => item.id)).toEqual([ids[1], ids[0], ids[2]]);
+    expect((await driverList(ids[3])).status).toBe(400);
     expect((await request(f.app).get("/api/v1/entregas?limit=0").auth(f.tokens.driver, { type: "bearer" })).status).toBe(400);
   });
+
+  it("resume todas as entregas visíveis sem contar outras empresas ou motoristas", async () => {
+    const batch = f.db.batch();
+    for (let index = 0; index < 24; index++) {
+      const id = String(index).padStart(44, "0");
+      const status = index < 21 ? "PENDENTE" : ["REJEITADO", "COMPROVADO", "CONFERIDO"][index - 21];
+      batch.set(f.db.doc(`tenants/${f.tenant}/deliveries/${id}`), {
+        status, driverId: index < 22 ? f.driverId : null, criadoEm: "2026-12-05T00:00:00.000Z",
+      });
+    }
+    batch.set(f.db.doc(`tenants/${f.otherTenant}/deliveries/${key}`), { status: "PENDENTE", driverId: f.driverId });
+    await batch.commit();
+    const get = (role: string) => request(f.app).get("/api/v1/entregas/resumo").auth(f.tokens[role], { type: "bearer" });
+    const expected = { PENDENTE: 21, REJEITADO: 1, COMPROVADO: 1, CONFERIDO: 1 };
+    expect((await get("operator")).body).toEqual({ total: 24, porStatus: expected });
+    expect((await get("driver")).body).toEqual({ total: 22, porStatus: { ...expected, COMPROVADO: 0, CONFERIDO: 0 } });
+    expect((await get("otherTenant")).body.total).toBe(1);
+    expect((await get("otherDriver")).body.total).toBe(0);
+  });
+
+  it("simula e aplica a normalização de datas legadas de forma idempotente", async () => {
+    const project = "demo-entregaprova-dates";
+    const app = initializeApp({ projectId: project }, project);
+    const collection = getFirestore(app).collection(`tenants/${f.tenant}/deliveries`);
+    const [missing, timestamp, offset, invalid] = [1, 2, 3, 4].map(n => collection.doc(String(n).padStart(44, "0")));
+    const audit = async (...flags: string[]) => {
+      const { stdout } = await promisify(execFile)(process.execPath, ["scripts/audit-delivery-dates.mjs", project, ...flags]);
+      return JSON.parse(stdout);
+    };
+    try {
+      const date = "2026-12-05T03:00:00.000Z";
+      await Promise.all([
+        missing.set({ status: "PENDENTE" }),
+        timestamp.set({ criadoEm: Timestamp.fromDate(new Date(date)) }),
+        offset.set({ criadoEm: "2026-12-05T00:00:00-03:00" }),
+      ]);
+      const original = await missing.get();
+      expect(await audit()).toMatchObject({ ausentes: 1, normalizaveis: 2, atualizadas: 0, invalidas: 0 });
+      expect((await missing.get()).get("criadoEm")).toBeUndefined();
+      expect(await audit("--apply")).toMatchObject({ atualizadas: 3 });
+      expect((await missing.get()).get("criadoEm")).toBe(original.createTime?.toDate().toISOString());
+      expect((await timestamp.get()).get("criadoEm")).toBe(date);
+      expect((await offset.get()).get("criadoEm")).toBe(date);
+      expect(await audit("--apply")).toMatchObject({ ausentes: 0, normalizaveis: 0, atualizadas: 0, invalidas: 0 });
+      await invalid.set({ criadoEm: "2026-02-30T00:00:00.000Z" });
+      await expect(audit("--apply")).rejects.toMatchObject({ code: 2, stdout: expect.stringContaining('"invalidas":1') });
+      expect((await invalid.get()).get("criadoEm")).toBe("2026-02-30T00:00:00.000Z");
+    } finally {
+      await Promise.all([missing, timestamp, offset, invalid].map(doc => doc.delete()));
+      await deleteApp(app);
+    }
+  }, 15_000);
 
   it("salva bytes reais e confere/rejeita/reenvia; somente a assinatura é substituída", async () => {
     expect((await importNote()).status).toBe(201);

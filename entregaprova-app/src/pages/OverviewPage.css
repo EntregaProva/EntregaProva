@@ -7,13 +7,12 @@
 .overview-welcome-action{position:relative;z-index:1;display:flex;align-items:center;gap:10px;min-height:45px;padding:0 16px;border:0;border-radius:9px;background:#075dba;color:#fff;font-size:13px;font-weight:600;white-space:nowrap;box-shadow:0 5px 14px #075dba23}
 .overview-welcome-action:hover{background:#064d99;transform:translateY(-1px)}
 .overview-welcome-mark{position:absolute;z-index:-1;top:50%;right:25%;display:grid;width:185px;height:185px;place-items:center;border:1px solid #b7d2ec55;border-radius:50%;color:#3179bb13;transform:translateY(-50%)}
-.overview-metrics{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.overview-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .overview-metric{display:flex;align-items:center;gap:13px;min-width:0;padding:16px 17px;border:1px solid #e1e8f0;border-radius:12px;background:#fff;box-shadow:0 3px 12px #19395c06}
 .overview-metric-icon{display:grid;flex:none;width:40px;height:40px;place-items:center;border-radius:11px}
 .overview-metric-icon.blue{background:#eaf3ff;color:#075dba}.overview-metric-icon.amber{background:#fff5df;color:#8b5c00}.overview-metric-icon.violet{background:#f2efff;color:#6444b5}.overview-metric-icon.green{background:#e9f7ef;color:#187345}
 .overview-metric p{margin:0 0 3px;color:#64758a;font-size:12px;line-height:1.35}
 .overview-metric strong{color:#1d3652;font-size:22px;line-height:1.15;font-weight:700}
-.overview-metric-note{position:absolute;right:2px;bottom:-18px;margin:0;color:#718196;font-size:10px}
 .overview-content-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,.85fr);align-items:start;gap:16px;margin-top:10px}
 .overview-panel{min-width:0;padding:20px;border:1px solid #e1e8f0;border-radius:13px;background:#fff;box-shadow:0 3px 14px #19395c07}
 .overview-panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
@@ -53,9 +52,9 @@
 .overview-flow-note strong{color:#445c75;font-size:11px}
 .overview-flow-note span{color:#6e8094;font-size:10px;line-height:1.45}
 .overview-page .state-box{margin:12px 0;padding:22px 15px}
-@media(max-width:1050px){.overview-content-grid{grid-template-columns:minmax(0,1.25fr) minmax(280px,.9fr)}.overview-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.overview-metric-note{position:static;grid-column:1/-1;margin:-5px 0 0;text-align:right}}
+@media(max-width:1050px){.overview-content-grid{grid-template-columns:minmax(0,1.25fr) minmax(280px,.9fr)}.overview-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.overview-page{gap:16px}.overview-welcome{align-items:flex-start;flex-direction:column;min-height:auto;padding:22px}.overview-welcome-action{align-self:flex-start}.overview-welcome-mark{top:35px;right:-32px;width:150px;height:150px;transform:none}.overview-content-grid{grid-template-columns:1fr;gap:13px}.overview-panel{padding:17px}}
-@media(max-width:520px){.overview-metrics{gap:8px}.overview-metric{align-items:flex-start;flex-direction:column;gap:8px;padding:12px}.overview-metric-icon{width:34px;height:34px}.overview-metric p{font-size:11px}.overview-metric strong{font-size:20px}.overview-metric-note{text-align:left}.overview-delivery{grid-template-columns:32px minmax(0,1fr) auto;gap:8px;min-height:60px}.overview-delivery-icon{width:30px;height:30px}.overview-delivery .status{grid-column:2;justify-self:start}.overview-delivery time{grid-column:3;grid-row:1/3;font-size:10px}.overview-panel-head{align-items:flex-end}.overview-panel-head h2{font-size:16px}.overview-subtle-button{font-size:11px}}
+@media(max-width:520px){.overview-metrics{gap:8px}.overview-metric{align-items:flex-start;flex-direction:column;gap:8px;padding:12px}.overview-metric-icon{width:34px;height:34px}.overview-metric p{font-size:11px}.overview-metric strong{font-size:20px}.overview-delivery{grid-template-columns:32px minmax(0,1fr) auto;gap:8px;min-height:60px}.overview-delivery-icon{width:30px;height:30px}.overview-delivery .status{grid-column:2;justify-self:start}.overview-delivery time{grid-column:3;grid-row:1/3;font-size:10px}.overview-panel-head{align-items:flex-end}.overview-panel-head h2{font-size:16px}.overview-subtle-button{font-size:11px}}
 @media(max-width:700px){
   .overview-content-grid{grid-template-columns:minmax(0,1fr)}
   .overview-subtle-button,.overview-secondary-actions button{min-height:44px}
