@@ -59,11 +59,11 @@ export default function DriverHeader({ email, active, locked, onSelect, onSignOu
           accessibilityRole="tablist" accessibilityLabel="Menu principal">
           {tabs.map(({ id, label, icon }) => {
             const selected = id === active;
-            const color = selected ? "#075DBA" : colors.muted;
+            const color = selected ? colors.blue : colors.muted;
             return (
-              <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected }} onPress={() => onSelect(id)}
+              <Pressable key={id} accessibilityRole="tab" accessibilityLabel={label} aria-selected={selected} onPress={() => onSelect(id)}
                 style={({ pressed }) => [styles.tab, (selected || pressed) && { backgroundColor: colors.pale }]}>
-                <MaterialCommunityIcons name={icon} size={19} color={color} />
+                <MaterialCommunityIcons name={icon} size={19} color={color} aria-hidden />
                 <Text style={[ui.label, { color }]}>{label}</Text>
               </Pressable>
             );

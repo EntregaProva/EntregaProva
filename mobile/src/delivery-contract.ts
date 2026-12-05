@@ -6,6 +6,8 @@ export interface Delivery {
   chaveNFe: string;
   identificacaoDocumento?: string;
   destinatario?: string | null;
+  emitente?: string | null;
+  valorTotal?: number | null;
   status: DeliveryStatus;
   criadoEm: string;
   motivoRejeicao?: string;
@@ -14,6 +16,7 @@ export interface Delivery {
     arquivoUrl?: string | null;
     recebedorNome?: string;
     dataHoraEntrega?: string;
+    statusArquivo?: "DISPONIVEL" | "SEM_ARQUIVO" | "ARQUIVO_AUSENTE" | "STORAGE_INDISPONIVEL";
   };
 }
 
@@ -26,6 +29,16 @@ export function deliveryTitle(delivery: Pick<Delivery, "chaveNFe" | "numeroNF" |
   return delivery.chaveNFe
     ? `NF-e ${delivery.numeroNF || delivery.chaveNFe.slice(-8)}`
     : delivery.identificacaoDocumento || "Canhoto avulso";
+}
+
+const searchText = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR").trim();
+
+export function searchDeliveries(deliveries: Delivery[], value: string) {
+  const query = searchText(value);
+  if (!query) return deliveries;
+  return deliveries.filter(delivery =>
+    [deliveryTitle(delivery), delivery.chaveNFe, delivery.destinatario, delivery.emitente, delivery.identificacaoDocumento]
+      .some(field => field && searchText(field).includes(query)));
 }
 
 export function deliveryListPath(cursor: string | null, status?: DeliveryStatus) {
