@@ -37,6 +37,7 @@ const PROTECTED_ROUTES: Record<string, Role[]> = {
   "POST /api/v1/deliveries/xml": ["admin", "operator"],
   "POST /api/v1/entregas/:id/comprovantes": ["driver", "admin"],
   "POST /api/v1/deliveries/:id/proof": ["driver", "admin"],
+  "POST /api/v1/deliveries/proofs": ["driver"],
   "POST /api/v1/entregas/:id/conferencia": ["admin", "operator"],
   "PATCH /api/v1/deliveries/:id/check": ["admin", "operator"],
 };

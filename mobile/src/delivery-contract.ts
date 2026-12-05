@@ -2,9 +2,10 @@ export type DeliveryStatus = "PENDENTE" | "COMPROVADO" | "CONFERIDO" | "REJEITAD
 
 export interface Delivery {
   id: string;
-  numeroNF?: string;
+  numeroNF?: string | null;
   chaveNFe: string;
-  destinatario?: string;
+  identificacaoDocumento?: string;
+  destinatario?: string | null;
   status: DeliveryStatus;
   criadoEm: string;
   motivoRejeicao?: string;
@@ -19,6 +20,12 @@ export interface Delivery {
 export function rejectionReason(delivery: Pick<Delivery, "status" | "motivoRejeicao" | "conferencia">) {
   if (delivery.status !== "REJEITADO") return undefined;
   return delivery.conferencia?.motivoRejeicao || delivery.motivoRejeicao;
+}
+
+export function deliveryTitle(delivery: Pick<Delivery, "chaveNFe" | "numeroNF" | "identificacaoDocumento">) {
+  return delivery.chaveNFe
+    ? `NF-e ${delivery.numeroNF || delivery.chaveNFe.slice(-8)}`
+    : delivery.identificacaoDocumento || "Canhoto avulso";
 }
 
 export function deliveryListPath(cursor: string | null) {
@@ -49,7 +56,7 @@ export function apiResponseError(status: number, body: { error?: unknown; code?:
     return new ApiError("A reserva do envio mudou. Toque em Tentar novamente para reenviar o mesmo comprovante.", true);
   }
   if (status < 500 && typeof body?.error === "string") return new ApiError(body.error);
-  return new ApiError("Não foi possível concluir a solicitação. Tente novamente.");
+  return new ApiError("Não foi possível concluir a solicitação. Tente novamente.", status >= 500);
 }
 
 export function proofAttempt(previous: { receiver: string; key: string } | null, receiver: string, createKey: () => string) {

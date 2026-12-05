@@ -8,6 +8,6 @@ export async function preparePhoto(_uri: string, _width: number, _height: number
   throw new Error(deviceOnly);
 }
 
-export async function readReceiver(_uri: string): Promise<string | null> {
+export async function readReceipt(_uri: string): Promise<{ receiver: string | null; document: string | null }> {
   throw new Error(deviceOnly);
 }

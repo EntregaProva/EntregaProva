@@ -21,6 +21,87 @@ describe.skipIf(!emulatorsReady)("Integração real Auth + Firestore + Storage e
   const proof = () => request(f.app).post(`/api/v1/entregas/${key}/comprovantes`).auth(f.tokens.driver, { type: "bearer" })
     .set("Idempotency-Key", "integration-proof").field("recebedor", "RECEBEDOR SINTETICO")
     .field("dataHora", "2026-11-05T10:00:00-03:00").attach("foto", jpeg, { filename: "foto.jpg", contentType: "image/jpeg" });
+  const standalone = (token = f.tokens.driver, attempt = "standalone") =>
+    request(f.app).post("/api/v1/deliveries/proofs").auth(token, { type: "bearer" })
+      .set("Idempotency-Key", attempt).field("recebedorNome", "Recebedor Sintético")
+      .field("dataHoraEntrega", "2026-12-05T11:00:00.000Z");
+  const attach = (upload: ReturnType<typeof standalone>, contents = jpeg) =>
+    upload.attach("file", contents, { filename: "foto.jpg", contentType: "image/jpeg" });
+
+  it("registra canhoto sem chave, repete a tentativa, pagina e confere pelo ID avulso", async () => {
+    expect((await importNote()).status).toBe(201);
+    const send = () => attach(standalone().field("identificacaoDocumento", "NF 87 / Rota B").field("destinatario", "Cliente sintético"));
+    const created = await send();
+    expect(created.status).toBe(200);
+    expect(created.body.id).toMatch(/^avulso_[a-f0-9-]{36}$/);
+    expect(created.body).toMatchObject({ status: "COMPROVADO", comprovante: { arquivoDisponivel: true } });
+    const { id } = created.body;
+    const path = `/api/v1/deliveries/${id}`;
+    const list = () => request(f.app).get("/api/v1/deliveries").auth(f.tokens.driver, { type: "bearer" }).query({ limit: 1 });
+    const page = await list();
+    expect(page.body.itens).toMatchObject([{ id, driverId: f.driverId, identificacaoDocumento: "NF 87 / Rota B" }]);
+    expect((await list().query({ cursor: page.body.proximoCursor })).body.itens).toMatchObject([{ id: key }]);
+    expect((await request(f.app).get(path).auth(f.tokens.otherDriver, { type: "bearer" })).status).toBe(403);
+    expect((await request(f.app).get(path).auth(f.tokens.otherTenant, { type: "bearer" })).status).toBe(404);
+    const approval = await request(f.app).patch(`${path}/check`).auth(f.tokens.operator, { type: "bearer" }).send({ aprovado: true });
+    expect(approval.body.status).toBe("CONFERIDO");
+    expect((await send()).body.id).toBe(id);
+    expect((await attach(standalone().field("identificacaoDocumento", "Outro documento"))).status).toBe(409);
+    const detail = await request(f.app).get(path).auth(f.tokens.driver, { type: "bearer" });
+    expect(detail.body).toMatchObject({ id, destinatario: "Cliente sintético", status: "CONFERIDO" });
+    expect(JSON.stringify(detail.body)).not.toContain("arquivoPath");
+    expect((await f.storage.bucket().getFiles({ prefix: `tenants/${f.tenant}/deliveries/${id}/` }))[0]).toHaveLength(1);
+  }, 30_000);
+
+  it("cria pela chave e completa os dados fiscais pelo XML uma única vez, preservando a conferência", async () => {
+    const original = await attach(standalone().field("chaveNFe", key));
+    expect(original.body.id).toBe(key);
+    const path = `/api/v1/deliveries/${key}`;
+    const check = await request(f.app).patch(`${path}/check`).auth(f.tokens.operator, { type: "bearer" }).send({ aprovado: true });
+    expect(check.body.status).toBe("CONFERIDO");
+    const imported = await importNote();
+    expect(imported.status).toBe(201);
+    expect(imported.body).toMatchObject({ driverId: f.driverId, numeroNF: "1", status: "CONFERIDO", emitente: "EMITENTE SINTETICO" });
+    const detail = await request(f.app).get(path).auth(f.tokens.driver, { type: "bearer" });
+    expect(detail.body).toMatchObject({ status: "CONFERIDO", conferencia: { aprovado: true },
+      comprovante: { recebedorNome: "Recebedor Sintético", arquivoDisponivel: true } });
+    expect((await importNote()).status).toBe(409);
+    expect((await attach(standalone(f.tokens.driver, "new-attempt").field("chaveNFe", key))).status).toBe(409);
+  }, 30_000);
+
+  it("respeita a atribuição existente, autoriza reenvio e bloqueia entradas inválidas", async () => {
+    const path = `/api/v1/deliveries/${key}`;
+    const importUnassigned = await request(f.app).post("/api/v1/entregas/xml").auth(f.tokens.operator, { type: "bearer" })
+      .send({ xmlContent: xml() });
+    expect(importUnassigned.status).toBe(201);
+    expect((await attach(standalone().field("chaveNFe", key))).status).toBe(403);
+    await f.db.doc(`tenants/${f.tenant}/deliveries/${key}`).update({ driverId: f.driverId });
+    expect((await attach(standalone(f.tokens.otherDriver).field("chaveNFe", key))).status).toBe(403);
+    expect((await attach(standalone(f.tokens.operator).field("chaveNFe", key))).status).toBe(403);
+    expect((await attach(standalone().field("tenantId", f.otherTenant).field("chaveNFe", key))).status).toBe(400);
+    expect((await attach(standalone().field("chaveNFe", "1".repeat(44)))).status).toBe(422);
+    expect((await attach(standalone().field("chaveNFe", key), Buffer.from("imagem falsa"))).status).toBe(415);
+    expect((await attach(standalone().field("chaveNFe", key), Buffer.alloc(300_001))).status).toBe(413);
+    expect((await attach(standalone().field("chaveNFe", key))).status).toBe(200);
+    expect((await attach(standalone(f.tokens.driver, "duplicate").field("chaveNFe", key))).status).toBe(409);
+    expect((await request(f.app).patch(`${path}/check`).auth(f.tokens.operator, { type: "bearer" })
+      .send({ aprovado: false, motivo: "Foto ilegível" })).status).toBe(200);
+    expect((await attach(standalone(f.tokens.driver, "replacement").field("chaveNFe", key))).status).toBe(200);
+  }, 30_000);
+
+  it("confirma só uma entrega em envios concorrentes com a mesma chave de idempotência", async () => {
+    const send = () => attach(standalone().field("identificacaoDocumento", "Canhoto concorrente"));
+    const results = await Promise.all([send(), send()]);
+    const success = results.find(response => response.status === 200);
+    expect(success).toBeDefined();
+    for (const response of results) {
+      if (response.status === 200) expect(response.body.id).toBe(success!.body.id);
+      else expect(response.body.code).toBe("UPLOAD_EM_ANDAMENTO");
+    }
+    expect((await send()).body.id).toBe(success!.body.id);
+    expect((await f.db.collection(`tenants/${f.tenant}/deliveries`).get()).size).toBe(1);
+    expect((await f.storage.bucket().getFiles({ prefix: `tenants/${f.tenant}/deliveries/` }))[0]).toHaveLength(1);
+  }, 30_000);
 
   it("consulta o motorista da empresa no Auth Emulator e importa o XML com o UID retornado", async () => {
     const account = await f.auth.updateUser(f.driverId, { displayName: "Érica Motorista" });

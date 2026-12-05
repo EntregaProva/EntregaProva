@@ -2,6 +2,7 @@ import { fetch } from "expo/fetch";
 import type { User } from "@firebase/auth";
 import { ApiError, apiResponseError, deliveryListPath, type Delivery } from "./delivery-contract";
 import { withTimeout } from "./timeout";
+import { documentFields, type StandaloneFields } from "./standalone-receipt";
 
 export type { Delivery, DeliveryStatus } from "./delivery-contract";
 
@@ -51,5 +52,18 @@ export function sendProof(user: User, attempt: {
     method: "POST",
     headers: { "Idempotency-Key": attempt.key },
     body,
+  });
+}
+
+export function sendStandaloneProof(user: User, attempt: StandaloneFields & { photo: Blob; key: string }) {
+  const body = new FormData();
+  const document = documentFields(attempt.document);
+  body.append("file", attempt.photo, "canhoto.jpg");
+  body.append("recebedorNome", attempt.receiver);
+  body.append("dataHoraEntrega", attempt.capturedAt);
+  for (const [field, value] of Object.entries(document)) body.append(field, value);
+  if (attempt.recipient) body.append("destinatario", attempt.recipient);
+  return request<{ id: string; status: "COMPROVADO"; comprovante: Delivery["comprovante"] }>(user, "/deliveries/proofs", {
+    method: "POST", headers: { "Idempotency-Key": attempt.key }, body,
   });
 }
