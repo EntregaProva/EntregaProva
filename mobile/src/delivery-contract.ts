@@ -28,8 +28,11 @@ export function deliveryTitle(delivery: Pick<Delivery, "chaveNFe" | "numeroNF" |
     : delivery.identificacaoDocumento || "Canhoto avulso";
 }
 
-export function deliveryListPath(cursor: string | null) {
-  return cursor ? `/deliveries?cursor=${encodeURIComponent(cursor)}` : "/deliveries";
+export function deliveryListPath(cursor: string | null, status?: DeliveryStatus) {
+  const params = new URLSearchParams();
+  if (cursor) params.set("cursor", cursor);
+  if (status) params.set("status", status);
+  return params.size ? `/deliveries?${params.toString()}` : "/deliveries";
 }
 
 export function isProofSizeAllowed(bytes: number) {

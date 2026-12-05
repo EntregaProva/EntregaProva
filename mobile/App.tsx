@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
-import { BackHandler, Platform, Pressable, Text, View } from "react-native";
+import { BackHandler, Platform, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { useFonts, Poppins_400Regular, Poppins_600SemiBold, Poppins_700Bold } from "@expo-google-fonts/poppins";
 import { onAuthStateChanged, signOut, type Auth, type User } from "@firebase/auth";
 import { getMobileAuth } from "./src/session";
 import type { Delivery } from "./src/api";
+import DriverHeader from "./src/components/DriverHeader";
+import { activeDriverTab, backFromDriverScreen, type DriverScreen, type DriverTab } from "./src/driver-navigation";
 import LoginScreen from "./src/screens/LoginScreen";
+import OverviewScreen from "./src/screens/OverviewScreen";
 import DeliveriesScreen, { DeliveryDetail } from "./src/screens/DeliveriesScreen";
 import CaptureScreen from "./src/screens/CaptureScreen";
+import CaptureHomeScreen from "./src/screens/CaptureHomeScreen";
 import { Button, ErrorBox, Loading, Logo, ui } from "./src/ui";
 
 type Account = { kind: "loading" } | { kind: "signedOut" } | { kind: "driver"; user: User } | { kind: "blocked"; reason: string };
@@ -79,47 +83,47 @@ function Session() {
   return <DriverApp key={account.user.uid} user={account.user} onSignOut={leave} error={error} />;
 }
 
-type Screen = { kind: "list" | "standalone" } | { kind: "detail" | "capture"; delivery: Delivery };
-
 function DriverApp({ user, onSignOut, error }: { user: User; onSignOut: () => void; error: string }) {
-  const [screen, setScreen] = useState<Screen>({ kind: "list" });
+  const [screen, setScreen] = useState<DriverScreen>({ kind: "overview" });
   const [notice, setNotice] = useState("");
   const [created, setCreated] = useState<Delivery>();
+  const [eligibleStatus, setEligibleStatus] = useState<"PENDENTE" | "REJEITADO">("PENDENTE");
+  const capturing = screen.kind === "proof" || screen.kind === "standalone";
 
-  const back = useCallback(() => {
-    setScreen(previous => previous.kind === "capture" ? { kind: "detail", delivery: previous.delivery } : { kind: "list" });
-  }, []);
+  const back = useCallback(() => setScreen(backFromDriverScreen), []);
+  const navigate = (tab: DriverTab) => setScreen({ kind: tab });
 
   useEffect(() => {
-    if (Platform.OS !== "android" || screen.kind !== "detail") return;
+    if (Platform.OS !== "android" || screen.kind === "overview" || capturing) return;
     const handler = BackHandler.addEventListener("hardwareBackPress", () => { back(); return true; });
     return () => handler.remove();
-  }, [screen.kind, back]);
+  }, [screen.kind, capturing, back]);
 
   return (
     <>
-      <View style={[ui.content, ui.row, { paddingVertical: 10 }]}>
-        <Logo />
-        {screen.kind !== "capture" && screen.kind !== "standalone" ? (
-          <Pressable accessibilityRole="button" onPress={onSignOut} style={{ padding: 12 }}>
-            <Text style={ui.label}>Sair</Text>
-          </Pressable>
-        ) : null}
-      </View>
+      <DriverHeader active={activeDriverTab(screen)} locked={capturing} email={user.email ?? ""} onSignOut={onSignOut} onSelect={navigate} />
       {error ? <ErrorBox>{error}</ErrorBox> : null}
-      {screen.kind === "list" ? (
-        <DeliveriesScreen user={user} notice={notice} created={created} onScan={() => setScreen({ kind: "standalone" })} onOpen={delivery => {
+      {screen.kind === "overview" ? (
+        <OverviewScreen user={user} onNavigate={navigate} onOpen={delivery => setScreen({ kind: "detail", delivery, from: "overview" })} />
+      ) : screen.kind === "deliveries" ? (
+        <DeliveriesScreen key="deliveries" user={user} notice={notice} created={created} onOpen={delivery => {
           setNotice("");
-          setScreen({ kind: "detail", delivery });
+          setCreated(undefined);
+          setScreen({ kind: "detail", delivery, from: "deliveries" });
         }} />
+      ) : screen.kind === "capture" ? (
+        <CaptureHomeScreen onScan={() => setScreen({ kind: "standalone" })} onEligible={() => setScreen({ kind: "eligible" })} />
+      ) : screen.kind === "eligible" ? (
+        <DeliveriesScreen key={eligibleStatus} user={user} status={eligibleStatus} onBack={back} onStatus={setEligibleStatus}
+          onOpen={delivery => setScreen({ kind: "detail", delivery, from: "eligible" })} />
       ) : screen.kind === "detail" ? (
         <DeliveryDetail key={screen.delivery.id} initial={screen.delivery} user={user} onBack={back}
-          onCapture={delivery => setScreen({ kind: "capture", delivery })} />
+          onCapture={delivery => setScreen({ ...screen, kind: "proof", delivery })} />
       ) : (
-        <CaptureScreen user={user} delivery={screen.kind === "capture" ? screen.delivery : undefined} onBack={back} onComplete={created => {
+        <CaptureScreen user={user} delivery={screen.kind === "proof" ? screen.delivery : undefined} onBack={back} onComplete={created => {
           setCreated(created);
           setNotice("Comprovante enviado. A entrega aguarda conferência.");
-          setScreen({ kind: "list" });
+          setScreen({ kind: "deliveries" });
         }} />
       )}
     </>
