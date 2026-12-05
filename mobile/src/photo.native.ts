@@ -2,7 +2,7 @@ import { requireOptionalNativeModule } from "expo";
 import { File } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { isProofSizeAllowed } from "./delivery-contract";
-import { receiverSuggestion } from "./receipt-name";
+import { receiptSuggestions } from "./receipt-name";
 
 const ocr = requireOptionalNativeModule<{ recognizeText(uri: string): Promise<string> }>("ReceiptOcr");
 const compression = [
@@ -41,7 +41,7 @@ export async function preparePhoto(uri: string, width: number, height: number) {
   throw new Error("A foto ainda ultrapassa 300 KB. Enquadre apenas o canhoto e tire outra foto.");
 }
 
-export async function readReceiver(uri: string) {
+export async function readReceipt(uri: string) {
   if (!ocr) throw new Error("Leitura disponível na build Android.");
-  return receiverSuggestion(await ocr.recognizeText(uri));
+  return receiptSuggestions(await ocr.recognizeText(uri));
 }

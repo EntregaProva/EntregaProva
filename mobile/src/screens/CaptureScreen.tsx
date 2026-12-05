@@ -3,16 +3,21 @@ import { AppState, BackHandler, Image, Linking, Platform, ScrollView, StyleSheet
 import { CameraView, useCameraPermissions, type CameraCapturedPicture } from "expo-camera";
 import { randomUUID } from "expo-crypto";
 import type { User } from "@firebase/auth";
-import { messageFor, sendProof, type Delivery } from "../api";
+import { messageFor, sendProof, sendStandaloneProof, type Delivery } from "../api";
 import { ApiError, proofAttempt } from "../delivery-contract";
-import { discardPhoto, preparePhoto, readReceiver } from "../photo";
+import { discardPhoto, preparePhoto, readReceipt } from "../photo";
+import { captureDate, captureDateLabel, documentFields, standaloneAttempt, type StandaloneFields } from "../standalone-receipt";
 import { Button, colors, ErrorBox, Field, Loading, ui } from "../ui";
 
 type Shot = Pick<CameraCapturedPicture, "uri" | "width" | "height"> & { capturedAt: string };
+type CaptureProps = {
+  user: User;
+  delivery?: Delivery;
+  onBack: () => void;
+  onComplete: (created?: Delivery) => void;
+};
 
-export default function CaptureScreen({ user, delivery, onBack, onComplete }: {
-  user: User; delivery: Delivery; onBack: () => void; onComplete: () => void;
-}) {
+export default function CaptureScreen({ user, delivery, onBack, onComplete }: CaptureProps) {
   const [shot, setShot] = useState<Shot | null>(null);
   useEffect(() => () => { if (shot) discardPhoto(shot.uri); }, [shot]);
 
@@ -118,30 +123,32 @@ function TakePicture({ onBack, onPicture }: { onBack: () => void; onPicture: (sh
   );
 }
 
-function ReviewShot({ shot, user, delivery, onBack, onRetake, onComplete }: {
-  shot: Shot; user: User; delivery: Delivery; onBack: () => void; onRetake: () => void; onComplete: () => void;
-}) {
+function ReviewShot({ shot, user, delivery, onBack, onRetake, onComplete }: CaptureProps & { shot: Shot; onRetake: () => void }) {
   const [receiver, setReceiver] = useState("");
-  const [ocrStatus, setOcrStatus] = useState("Lendo o canhoto... Você já pode preencher o nome à mão.");
+  const [document, setDocument] = useState("");
+  const [recipient, setRecipient] = useState("");
+  const [date, setDate] = useState(() => captureDateLabel(new Date(shot.capturedAt)));
+  const [ocrStatus, setOcrStatus] = useState("Lendo o canhoto... Você já pode preencher os campos.");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [retrySameProof, setRetrySameProof] = useState(false);
-  const edited = useRef(false);
+  const edited = useRef({ receiver: false, document: false });
   const inFlight = useRef(false);
   const prepared = useRef<Awaited<ReturnType<typeof preparePhoto>> | null>(null);
   const attempt = useRef<{ receiver: string; key: string } | null>(null);
+  const newAttempt = useRef<(StandaloneFields & { key: string }) | null>(null);
 
   useEffect(() => {
     let active = true;
-    void readReceiver(shot.uri).then(suggestion => {
+    void readReceipt(shot.uri).then(suggestion => {
       if (!active) return;
-      if (suggestion && !edited.current && !inFlight.current) {
-        setReceiver(suggestion);
-        setOcrStatus("Nome sugerido pela leitura. Confira antes de enviar.");
-      } else {
-        setOcrStatus(suggestion ? "Confira o nome preenchido antes de enviar." : "Nome não identificado. Preencha o campo manualmente.");
+      if (!inFlight.current && !newAttempt.current && !attempt.current) {
+        if (suggestion.receiver && !edited.current.receiver) setReceiver(suggestion.receiver);
+        if (!delivery && suggestion.document && !edited.current.document) setDocument(suggestion.document);
       }
-    }).catch(() => { if (active) setOcrStatus("Leitura indisponível. Preencha o campo manualmente."); });
+      const found = suggestion.receiver || (!delivery && suggestion.document);
+      setOcrStatus(found ? "Confira os dados lidos antes de enviar." : "Preencha os campos manualmente.");
+    }).catch(() => { if (active) setOcrStatus("Leitura indisponível. Preencha os campos manualmente."); });
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
       if (!inFlight.current) onBack();
       return true;
@@ -150,13 +157,15 @@ function ReviewShot({ shot, user, delivery, onBack, onRetake, onComplete }: {
       active = false;
       back.remove();
     };
-  }, [shot.uri, onBack]);
+  }, [shot.uri, onBack, delivery]);
 
   useEffect(() => () => { if (prepared.current) discardPhoto(prepared.current.uri); }, []);
 
   async function submit() {
     const name = receiver.trim();
-    if (inFlight.current || !name) return;
+    const capturedAt = delivery ? shot.capturedAt : captureDate(date, shot.capturedAt);
+    if (inFlight.current || !name || (!delivery && !document.trim())) return;
+    if (!capturedAt) { setError("Use uma data e hora válidas no formato DD/MM/AAAA HH:mm."); return; }
     inFlight.current = true;
     setBusy(true);
     setError("");
@@ -169,11 +178,23 @@ function ReviewShot({ shot, user, delivery, onBack, onRetake, onComplete }: {
       return;
     }
     try {
-      attempt.current = proofAttempt(attempt.current, name, randomUUID);
-      await sendProof(user, { deliveryId: delivery.id, photo: prepared.current.blob, capturedAt: shot.capturedAt, ...attempt.current });
-      onComplete();
+      if (delivery) {
+        attempt.current = proofAttempt(attempt.current, name, randomUUID);
+        await sendProof(user, { deliveryId: delivery.id, photo: prepared.current.blob, capturedAt, ...attempt.current });
+        onComplete();
+      } else {
+        newAttempt.current = standaloneAttempt(newAttempt.current, {
+          receiver: name, capturedAt, document: document.trim(), recipient: recipient.trim(),
+        }, randomUUID);
+        const result = await sendStandaloneProof(user, { ...newAttempt.current, photo: prepared.current.blob });
+        const fields = documentFields(newAttempt.current.document);
+        const key = fields.chaveNFe ?? "";
+        onComplete({ ...result, chaveNFe: key, numeroNF: key ? String(Number(key.slice(25, 34))) : null,
+          identificacaoDocumento: fields.identificacaoDocumento, destinatario: newAttempt.current.recipient,
+          criadoEm: new Date().toISOString() });
+      }
     } catch (cause: unknown) {
-      if (cause instanceof ApiError) setRetrySameProof(cause.retrySameProof);
+      setRetrySameProof(cause instanceof ApiError ? cause.retrySameProof : !delivery);
       setError(messageFor(cause));
     } finally {
       inFlight.current = false;
@@ -188,10 +209,19 @@ function ReviewShot({ shot, user, delivery, onBack, onRetake, onComplete }: {
         <Image source={{ uri: shot.uri }} style={styles.preview} resizeMode="contain" accessibilityLabel="Foto do canhoto a enviar" />
         <Text style={ui.muted}>{ocrStatus}</Text>
         <Field label="Nome do recebedor" maxLength={200} autoCapitalize="words" value={receiver} editable={!busy && !retrySameProof}
-          onChangeText={value => { edited.current = true; setReceiver(value); }} />
-        <Text style={ui.muted}>Capturado em {new Date(shot.capturedAt).toLocaleString("pt-BR")}</Text>
+          onChangeText={value => { edited.current.receiver = true; setReceiver(value); }} />
+        {delivery ? <Text style={ui.muted}>Capturado em {new Date(shot.capturedAt).toLocaleString("pt-BR")}</Text> : (
+          <>
+            <Field label="Número da NF-e, chave ou identificação" maxLength={200} value={document} editable={!busy && !retrySameProof}
+              onChangeText={value => { edited.current.document = true; setDocument(value); }} />
+            <Field label="Destinatário (opcional)" maxLength={200} value={recipient} editable={!busy && !retrySameProof} onChangeText={setRecipient} />
+            <Field label="Data e hora da captura" placeholder="DD/MM/AAAA HH:mm" maxLength={16} value={date}
+              editable={!busy && !retrySameProof} onChangeText={setDate} />
+          </>
+        )}
         {error ? <ErrorBox>{error}</ErrorBox> : null}
-        <Button label={busy ? "Enviando..." : retrySameProof ? "Tentar novamente" : "Enviar comprovante"} disabled={busy || !receiver.trim()} onPress={() => void submit()} />
+        <Button label={busy ? "Enviando..." : retrySameProof ? "Tentar novamente" : "Enviar comprovante"}
+          disabled={busy || !receiver.trim() || (!delivery && !document.trim())} onPress={() => void submit()} />
         <Button label="Tirar outra foto" secondary disabled={busy || retrySameProof} onPress={onRetake} />
         <Button label="Voltar" secondary disabled={busy} onPress={onBack} />
       </View>

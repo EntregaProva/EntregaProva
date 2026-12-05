@@ -11,3 +11,9 @@ export function receiverSuggestion(text: string): string | null {
   }
   return null;
 }
+
+export function receiptSuggestions(text: string) {
+  const key = /(?<!\d)(?:\d[ .-]*){43}\d(?![ .-]*\d)/u.exec(text)?.[0];
+  const number = /\b(?:n(?:ú|u)mero\s+(?:da\s+)?)?nf-?e?\s*[:#º°-]?\s*(?:n[º°.]\s*)?(\d{1,9})(?!\d)/iu.exec(text)?.[1];
+  return { receiver: receiverSuggestion(text), document: key?.replace(/\D/g, "") ?? number ?? null };
+}

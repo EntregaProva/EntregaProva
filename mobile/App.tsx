@@ -79,11 +79,12 @@ function Session() {
   return <DriverApp key={account.user.uid} user={account.user} onSignOut={leave} error={error} />;
 }
 
-type Screen = { kind: "list" } | { kind: "detail" | "capture"; delivery: Delivery };
+type Screen = { kind: "list" | "standalone" } | { kind: "detail" | "capture"; delivery: Delivery };
 
 function DriverApp({ user, onSignOut, error }: { user: User; onSignOut: () => void; error: string }) {
   const [screen, setScreen] = useState<Screen>({ kind: "list" });
   const [notice, setNotice] = useState("");
+  const [created, setCreated] = useState<Delivery>();
 
   const back = useCallback(() => {
     setScreen(previous => previous.kind === "capture" ? { kind: "detail", delivery: previous.delivery } : { kind: "list" });
@@ -99,7 +100,7 @@ function DriverApp({ user, onSignOut, error }: { user: User; onSignOut: () => vo
     <>
       <View style={[ui.content, ui.row, { paddingVertical: 10 }]}>
         <Logo />
-        {screen.kind !== "capture" ? (
+        {screen.kind !== "capture" && screen.kind !== "standalone" ? (
           <Pressable accessibilityRole="button" onPress={onSignOut} style={{ padding: 12 }}>
             <Text style={ui.label}>Sair</Text>
           </Pressable>
@@ -107,7 +108,7 @@ function DriverApp({ user, onSignOut, error }: { user: User; onSignOut: () => vo
       </View>
       {error ? <ErrorBox>{error}</ErrorBox> : null}
       {screen.kind === "list" ? (
-        <DeliveriesScreen user={user} notice={notice} onOpen={delivery => {
+        <DeliveriesScreen user={user} notice={notice} created={created} onScan={() => setScreen({ kind: "standalone" })} onOpen={delivery => {
           setNotice("");
           setScreen({ kind: "detail", delivery });
         }} />
@@ -115,7 +116,8 @@ function DriverApp({ user, onSignOut, error }: { user: User; onSignOut: () => vo
         <DeliveryDetail key={screen.delivery.id} initial={screen.delivery} user={user} onBack={back}
           onCapture={delivery => setScreen({ kind: "capture", delivery })} />
       ) : (
-        <CaptureScreen user={user} delivery={screen.delivery} onBack={back} onComplete={() => {
+        <CaptureScreen user={user} delivery={screen.kind === "capture" ? screen.delivery : undefined} onBack={back} onComplete={created => {
+          setCreated(created);
           setNotice("Comprovante enviado. A entrega aguarda conferência.");
           setScreen({ kind: "list" });
         }} />

@@ -3,7 +3,7 @@ import { FlatList, Image, Pressable, ScrollView, Text, View } from "react-native
 import { setStringAsync } from "expo-clipboard";
 import type { User } from "@firebase/auth";
 import { canCapture, getDelivery, listDeliveries, messageFor, type Delivery, type DeliveryStatus } from "../api";
-import { rejectionReason } from "../delivery-contract";
+import { deliveryTitle, rejectionReason } from "../delivery-contract";
 import { Button, colors, ErrorBox, Loading, ui } from "../ui";
 
 const statusText: Record<DeliveryStatus, [string, string, string]> = {
@@ -18,10 +18,10 @@ function Status({ status }: { status: DeliveryStatus }) {
   return <Text style={[ui.label, { alignSelf: "flex-start", paddingHorizontal: 9, paddingVertical: 4, borderRadius: 6, color, backgroundColor }]}>{label}</Text>;
 }
 
-export default function DeliveriesScreen({ user, onOpen, notice }: {
-  user: User; onOpen: (delivery: Delivery) => void; notice: string;
+export default function DeliveriesScreen({ user, onOpen, notice, onScan, created }: {
+  user: User; onOpen: (delivery: Delivery) => void; notice: string; onScan: () => void; created?: Delivery;
 }) {
-  const [items, setItems] = useState<Delivery[]>([]);
+  const [items, setItems] = useState<Delivery[]>(() => created ? [created] : []);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -54,6 +54,7 @@ export default function DeliveriesScreen({ user, onOpen, notice }: {
         <View style={{ gap: 8 }}>
           <Text accessibilityRole="header" style={ui.title}>Minhas entregas</Text>
           <Text style={ui.muted}>Consulte suas entregas e registre os comprovantes.</Text>
+          <Button label="Escanear novo canhoto" onPress={onScan} />
           {notice ? <Text accessibilityRole="alert" style={[ui.label, { color: colors.green }]}>{notice}</Text> : null}
           {error ? <><ErrorBox>{error}</ErrorBox><Button label="Tentar novamente" secondary onPress={() => reload(null)} /></> : null}
         </View>
@@ -66,7 +67,7 @@ export default function DeliveriesScreen({ user, onOpen, notice }: {
         return (
           <Pressable accessibilityRole="button" onPress={() => onOpen(item)}
             style={({ pressed }) => [ui.card, pressed && { borderColor: colors.blue, backgroundColor: colors.pale }]}>
-            <Text style={ui.heading}>NF-e {item.numeroNF || item.chaveNFe.slice(-8)}</Text>
+            <Text style={ui.heading}>{deliveryTitle(item)}</Text>
             <Text style={ui.text}>{item.destinatario || "Destinatário não informado"}</Text>
             <Status status={item.status} />
             {reason ? <Text style={ui.text}>{reason}</Text> : null}
@@ -143,7 +144,7 @@ export function DeliveryDetail({ user, initial, onBack, onCapture }: {
       <Button label="Voltar para entregas" secondary onPress={onBack} />
       <Text accessibilityRole="header" style={ui.title}>Detalhes da entrega</Text>
       <View style={ui.card}>
-        <Text style={ui.heading}>NF-e {delivery.numeroNF || delivery.chaveNFe.slice(-8)}</Text>
+        <Text style={ui.heading}>{deliveryTitle(delivery)}</Text>
         <Status status={delivery.status} />
         {reason ? <ErrorBox>{reason}</ErrorBox> : null}
         {canCapture(delivery) && !loading && !error ? (
@@ -152,7 +153,7 @@ export function DeliveryDetail({ user, initial, onBack, onCapture }: {
         ) : null}
         <Text style={ui.label}>Destinatário</Text>
         <Text style={ui.text}>{delivery.destinatario || "Não informado"}</Text>
-        <AccessKey key={delivery.chaveNFe} value={delivery.chaveNFe} />
+        {delivery.chaveNFe ? <AccessKey key={delivery.chaveNFe} value={delivery.chaveNFe} /> : null}
       </View>
       {loading ? <Loading label="Carregando detalhes..." /> : null}
       {error ? <><ErrorBox>{error}</ErrorBox><Button label="Tentar novamente" secondary onPress={refresh} /></> : null}
