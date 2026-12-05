@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { apiResponseError, deliveryListPath, isProofSizeAllowed, proofAttempt, rejectionReason } from "./delivery-contract.ts";
+import { apiResponseError, deliveryListPath, isProofSizeAllowed, proofAttempt, rejectionReason, searchDeliveries, type Delivery } from "./delivery-contract.ts";
 
 test("usa o cursor informado pela API na próxima página", () => {
   const cursor = "1".repeat(44);
@@ -8,6 +8,18 @@ test("usa o cursor informado pela API na próxima página", () => {
   assert.equal(deliveryListPath(cursor), `/deliveries?cursor=${cursor}`);
   assert.equal(deliveryListPath(null, "PENDENTE"), "/deliveries?status=PENDENTE");
   assert.equal(deliveryListPath("v1.token", "REJEITADO"), "/deliveries?cursor=v1.token&status=REJEITADO");
+});
+
+test("busca por chave, NF-e, destinatário e identificação avulsa sem diferenciar acentos", () => {
+  const common = { status: "PENDENTE", criadoEm: "2026-12-05T12:00:00.000Z" } as const;
+  const byKey = { ...common, id: "nfe", numeroNF: "87", chaveNFe: "1".repeat(44), destinatario: "Mercado Ipê" };
+  const standalone = { ...common, id: "avulso", chaveNFe: "", identificacaoDocumento: "Canhoto Rota B" };
+  const items: Delivery[] = [byKey, standalone];
+  assert.deepEqual(searchDeliveries(items, "  ipE "), [byKey]);
+  assert.deepEqual(searchDeliveries(items, "87"), [byKey]);
+  assert.deepEqual(searchDeliveries(items, byKey.chaveNFe), [byKey]);
+  assert.deepEqual(searchDeliveries(items, "rota b"), [standalone]);
+  assert.equal(searchDeliveries(items, "   "), items);
 });
 
 test("lê o motivo da lista e do detalhe somente para entregas rejeitadas", () => {
