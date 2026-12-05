@@ -25,11 +25,10 @@ export default function CapturePage({ onNavigate, deliveryId, beforeLeave, sessi
   const [status, setStatus] = useState<CaptureStatus>("PENDENTE");
   const [remembered, setRemembered] = useState<Delivery | null>(null);
   const [detail, setDetail] = useState<{ id: string; item?: Delivery; error?: string }>();
-  const [saved, setSaved] = useState(false);
-  const [sentNotice, setSentNotice] = useState(false);
   const dirty = useRef(false);
   const saving = useRef(false);
   const online = useRef(queue.online);
+  const lastResolution = useRef(queue.resolution);
 
   const load = useCallback(async (cursor: string | null, filter?: DeliveryStatus) => {
     if (!filter) return listDeliveries(cursor);
@@ -52,17 +51,22 @@ export default function CapturePage({ onNavigate, deliveryId, beforeLeave, sessi
   const eligible = data ?? [];
   const fromList = data?.find((item) => item.id === deliveryId);
   const known = fromList ?? (remembered?.id === deliveryId ? remembered : undefined);
+  const selectedResolution = queue.resolution?.deliveryId === deliveryId ? queue.resolution : undefined;
   const selected = deliveryId ? known ?? (detail?.id === deliveryId ? detail.item : undefined) : undefined;
   const detailError = deliveryId && !selected && detail?.id === deliveryId ? detail.error : undefined;
   const notifyDirty = useCallback((value: boolean) => { dirty.current = value; }, []);
   const notifySaving = useCallback((value: boolean) => { saving.current = value; }, []);
 
   useEffect(() => {
-    if (queue.online !== online.current || queue.sent) reload();
+    const resolvedId = queue.resolution === lastResolution.current ? undefined : queue.resolution?.deliveryId;
+    if (queue.online !== online.current || resolvedId) reload();
+    if (resolvedId) {
+      setRemembered(item => item?.id === resolvedId ? null : item);
+      setDetail(current => current?.id === resolvedId ? undefined : current);
+    }
     online.current = queue.online;
-  }, [queue.online, queue.sent, reload]);
-
-  useEffect(() => { if (queue.sent) setSentNotice(true); }, [queue.sent]);
+    lastResolution.current = queue.resolution;
+  }, [queue.online, queue.resolution, reload]);
 
   const confirmChange = useCallback(() => !saving.current && (!dirty.current || window.confirm(
     "Sair deste rascunho? Os dados já salvos ficam na entrega atual.",
@@ -94,7 +98,7 @@ export default function CapturePage({ onNavigate, deliveryId, beforeLeave, sessi
     }
     void loadDelivery(deliveryId);
     return () => { current = false; };
-  }, [deliveryId, known, session, queue.online]);
+  }, [deliveryId, known, session, queue.online, selectedResolution]);
 
   useEffect(() => {
     dirty.current = false;
@@ -109,8 +113,6 @@ export default function CapturePage({ onNavigate, deliveryId, beforeLeave, sessi
     if (!confirmChange()) return;
     dirty.current = false;
     setRemembered(next);
-    setSaved(false);
-    setSentNotice(false);
     onNavigate("capturar", next?.id);
     navigate?.();
   }
@@ -132,8 +134,6 @@ export default function CapturePage({ onNavigate, deliveryId, beforeLeave, sessi
         <button type="button" className="button secondary" aria-pressed={status === "REJEITADO"}
           onClick={() => { if (status !== "REJEITADO") changeDelivery(null, () => setStatus("REJEITADO")); }}>Rejeitadas</button>
       </div>
-      {sentNotice ? <div className="alert success" role="status">✓ Comprovante enviado com sucesso.</div> :
-        saved && <div className="alert success" role="status">✓ Comprovante salvo na fila de envio deste dispositivo.</div>}
       {detailError && (
         <>
           <StateMessage kind="error" message={detailError} />
@@ -183,8 +183,6 @@ export default function CapturePage({ onNavigate, deliveryId, beforeLeave, sessi
                 dirty.current = false;
                 saving.current = false;
                 setRemembered(null);
-                setSaved(true);
-                setSentNotice(false);
                 onNavigate("capturar", undefined, true);
                 queue.changed();
               }} />

@@ -3,7 +3,7 @@ import { beforeEach, expect, it } from "vitest";
 import type { RoleSession } from "../auth/roleSession.ts";
 import {
   claimProof, enqueueProof, findCachedDelivery, readDeliveryPage, readDraft, readQueue,
-  resumeQueue, saveDeliveryPage, saveDraft, settleProof,
+  recoverLegacyProofs, removeFailedProof, resumeQueue, saveDeliveryPage, saveDraft, settleProof,
 } from "./proofStore.ts";
 
 let driver: RoleSession;
@@ -78,4 +78,39 @@ it("reconectar mantém a pausa explícita, enquanto a ação manual retoma", asy
   await resumeQueue(driver);
   const next = await claimProof(driver, "b", 200);
   expect(next?.idempotencyKey).toBe("mesma-chave");
+});
+
+it("reconcilia falhas antigas no mesmo escopo sem trocar a chave nem apagar a foto", async () => {
+  const legacyFailure = "Arquivo do comprovante não está mais disponível";
+  const other = { ...driver, tenantId: "outra-empresa" };
+  for (const account of [driver, other]) {
+    await enqueueProof(account, upload());
+    await claimProof(account, "a");
+    await settleProof(account, deliveryId, "a", { sent: false, failure: legacyFailure, nextAttemptAt: 0 });
+  }
+  await recoverLegacyProofs(driver, new Set([legacyFailure]));
+  expect((await readQueue(other))[0].failure).toBe(legacyFailure);
+  const retry = await claimProof(driver, "recuperacao");
+  expect(retry?.idempotencyKey).toBe("mesma-chave");
+  expect(await retry?.photo.text()).toBe("jpeg");
+  await settleProof(driver, deliveryId, "recuperacao", { sent: false, failure: "Outro comprovante", nextAttemptAt: 0 });
+  await recoverLegacyProofs(driver, new Set([legacyFailure]));
+  expect((await readQueue(driver))[0].failure).toBe("Outro comprovante");
+});
+
+it("invalida a entrega fora da captura e mantém a tentativa em erro até a remoção explícita", async () => {
+  await saveDeliveryPage(driver, "PENDENTE", null, { nextCursor: null, items: [
+    { id: deliveryId, invoiceNumber: "19", accessKey: "1", recipient: "Ana", status: "PENDENTE", createdAt: "" },
+  ] });
+  await enqueueProof(driver, upload());
+  await claimProof(driver, "a");
+  expect(await settleProof(driver, deliveryId, "a", {
+    sent: false, failure: "Outro comprovante", deliveryAdvanced: true, nextAttemptAt: 0,
+  })).toBe(true);
+  await expect(findCachedDelivery(driver, deliveryId)).resolves.toBeUndefined();
+  expect((await readQueue(driver))[0]).toMatchObject({ deliveryId, failure: "Outro comprovante" });
+  await expect(claimProof(driver, "b")).resolves.toBeUndefined();
+  await expect(enqueueProof(driver, { ...upload(), idempotencyKey: "nova" })).resolves.toBe(false);
+  await removeFailedProof(driver, deliveryId);
+  await expect(readQueue(driver)).resolves.toEqual([]);
 });
