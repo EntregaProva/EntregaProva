@@ -7,7 +7,7 @@ import { messageFor, sendProof, sendStandaloneProof, type Delivery } from "../ap
 import { ApiError, proofAttempt } from "../delivery-contract";
 import { discardPhoto, preparePhoto, readReceipt } from "../photo";
 import { captureDate, captureDateLabel, documentFields, standaloneAttempt, type StandaloneFields } from "../standalone-receipt";
-import { Button, colors, ErrorBox, Field, Loading, ui } from "../ui";
+import { Button, colors, ErrorBox, Field, Footer, Loading, ui } from "../ui";
 
 type Shot = Pick<CameraCapturedPicture, "uri" | "width" | "height"> & { capturedAt: string };
 type CaptureProps = {
@@ -209,7 +209,10 @@ function ReviewShot({ shot, user, delivery, onBack, onRetake, onComplete }: Capt
 
   return (
     <ScrollView style={ui.fill} contentContainerStyle={ui.content} keyboardShouldPersistTaps="handled">
-      <Text accessibilityRole="header" style={ui.title}>Conferir comprovante</Text>
+      <View>
+        <Text style={ui.eyebrow}>CAPTURA</Text>
+        <Text accessibilityRole="header" style={ui.title}>Conferir comprovante</Text>
+      </View>
       <View style={ui.card}>
         <Image source={{ uri: shot.uri }} style={styles.preview} resizeMode="contain" accessibilityLabel="Foto do canhoto a enviar" />
         <Text style={ui.muted}>{ocrStatus}</Text>
@@ -230,6 +233,7 @@ function ReviewShot({ shot, user, delivery, onBack, onRetake, onComplete }: Capt
         <Button label="Tirar outra foto" secondary disabled={busy || retrySameProof} onPress={onRetake} />
         <Button label="Voltar" secondary disabled={busy} onPress={onBack} />
       </View>
+      <Footer />
     </ScrollView>
   );
 }
