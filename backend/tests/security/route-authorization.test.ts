@@ -22,6 +22,7 @@ const PUBLIC_ROUTES: Record<string, string> = {
 const PROTECTED_ROUTES: Record<string, Role[]> = {
   
   "POST /api/v1/usuarios": ["admin"],
+  "GET /api/v1/usuarios/motoristas": ["admin", "operator"],
 
   "POST /api/v1/pacotes-comprovacao": ["admin", "operator", "financeiro"],
   "GET /api/v1/pacotes-comprovacao/:id": ["admin", "operator", "financeiro"],

@@ -71,7 +71,8 @@ function Shell() {
             ? <DeliveryDetailsPage key={deliveryId} id={deliveryId} onNavigate={navigate}
               refreshSignal={queue.resolution?.deliveryId === deliveryId ? queue.resolution : undefined} />
             : <DeliveriesPage onNavigate={navigate} refreshSignal={queue.resolution} />)}
-          {view === "importar" && <ImportXmlPage onNavigate={navigate} />}
+          {view === "importar" && session && <ImportXmlPage key={JSON.stringify([session.tenantId, session.uid])}
+            onNavigate={navigate} />}
           {view === "capturar" && captureSession && <CapturePage key={proofScope(captureSession)}
             onNavigate={navigate} deliveryId={deliveryId} beforeLeave={beforeLeave} session={captureSession} queue={queue} />}
           {view === "conferir" && <ReviewPage onNavigate={navigate} deliveryId={deliveryId} />}

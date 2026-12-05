@@ -21,6 +21,23 @@ describe.skipIf(!emulatorsReady)("Integração real Auth + Firestore + Storage e
     .set("Idempotency-Key", "integration-proof").field("recebedor", "RECEBEDOR SINTETICO")
     .field("dataHora", "2026-11-05T10:00:00-03:00").attach("foto", jpeg, { filename: "foto.jpg", contentType: "image/jpeg" });
 
+  it("consulta o motorista da empresa no Auth Emulator e importa o XML com o UID retornado", async () => {
+    const account = await f.auth.updateUser(f.driverId, { displayName: "Érica Motorista" });
+    const lookup = await request(f.app).get("/api/v1/usuarios/motoristas").auth(f.tokens.operator, { type: "bearer" })
+      .query({ q: "ÉRICA" });
+    expect(lookup.status).toBe(200);
+    expect(lookup.body).toEqual({ itens: [{ uid: f.driverId, nome: "Érica Motorista", email: account.email }] });
+
+    const forbidden = await request(f.app).get("/api/v1/usuarios/motoristas").auth(f.tokens.otherTenant, { type: "bearer" })
+      .query({ q: "Érica" });
+    expect(forbidden.body).toEqual({ itens: [] });
+
+    const imported = await request(f.app).post("/api/v1/deliveries/xml").auth(f.tokens.operator, { type: "bearer" })
+      .send({ xmlContent: xml(), driverId: lookup.body.itens[0].uid });
+    expect(imported.status).toBe(201);
+    expect(imported.body).toMatchObject({ driverId: f.driverId, status: "PENDENTE" });
+  });
+
   it("vincula a conta Firebase verificada somente após aceitar o convite", async () => {
     const email = `novo-${f.tenant}@example.test`;
     const post = () => request(f.app).post("/api/v1/usuarios").auth(f.tokens.admin, { type: "bearer" });
