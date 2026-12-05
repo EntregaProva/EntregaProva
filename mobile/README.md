@@ -3,7 +3,7 @@
 App Expo para Android com a identidade visual do EntregaProva. A jornada inicial cobre o login do motorista, as entregas atribuídas à conta, os detalhes e o envio do canhoto.
 
 1. Entre com uma conta de motorista vinculada à empresa e abra uma entrega pendente ou com comprovante rejeitado.
-2. Toque em **Capturar comprovante** e fotografe o canhoto.
+2. Toque em **Capturar comprovante** na entrega pendente ou em **Reenviar comprovante** abaixo do motivo da rejeição. Fotografe o canhoto.
 3. Confira a foto e o nome sugerido. O nome pode ser digitado ou corrigido a qualquer momento antes do envio.
 4. Envie o comprovante. A entrega passa a aguardar conferência.
 

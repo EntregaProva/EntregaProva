@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { FlatList, Image, Pressable, ScrollView, Text, View } from "react-native";
+import { setStringAsync } from "expo-clipboard";
 import type { User } from "@firebase/auth";
 import { canCapture, getDelivery, listDeliveries, messageFor, type Delivery, type DeliveryStatus } from "../api";
 import { rejectionReason } from "../delivery-contract";
@@ -77,6 +78,40 @@ export default function DeliveriesScreen({ user, onOpen, notice }: {
   );
 }
 
+function AccessKey({ value }: { value: string }) {
+  const [state, setState] = useState<"idle" | "copying" | "copied" | "failed">("idle");
+  const canCopy = /^\d{44}$/.test(value);
+
+  useEffect(() => {
+    if (state !== "copied") return;
+    const timer = setTimeout(() => setState("idle"), 3_000);
+    return () => clearTimeout(timer);
+  }, [state]);
+
+  async function copy() {
+    setState("copying");
+    try {
+      setState(await setStringAsync(value) ? "copied" : "failed");
+    } catch {
+      setState("failed");
+    }
+  }
+
+  return (
+    <View style={{ gap: 6 }}>
+      <View style={[ui.row, { flexWrap: "wrap" }]}>
+        <Text style={ui.label}>Chave da NF-e</Text>
+        {canCopy ? <Button label="Copiar chave" secondary disabled={state === "copying"} onPress={() => void copy()} /> : null}
+      </View>
+      <Text selectable style={ui.muted}>{value}</Text>
+      <View accessibilityLiveRegion="polite">
+        {state === "copied" ? <Text style={[ui.muted, { color: colors.green }]}>Chave copiada</Text> : null}
+        {state === "failed" ? <Text style={[ui.muted, { color: colors.red }]}>Não foi possível copiar a chave.</Text> : null}
+      </View>
+    </View>
+  );
+}
+
 export function DeliveryDetail({ user, initial, onBack, onCapture }: {
   user: User; initial: Delivery; onBack: () => void; onCapture: (delivery: Delivery) => void;
 }) {
@@ -110,11 +145,14 @@ export function DeliveryDetail({ user, initial, onBack, onCapture }: {
       <View style={ui.card}>
         <Text style={ui.heading}>NF-e {delivery.numeroNF || delivery.chaveNFe.slice(-8)}</Text>
         <Status status={delivery.status} />
+        {reason ? <ErrorBox>{reason}</ErrorBox> : null}
+        {canCapture(delivery) && !loading && !error ? (
+          <Button label={delivery.status === "REJEITADO" ? "Reenviar comprovante" : "Capturar comprovante"}
+            onPress={() => onCapture(delivery)} />
+        ) : null}
         <Text style={ui.label}>Destinatário</Text>
         <Text style={ui.text}>{delivery.destinatario || "Não informado"}</Text>
-        <Text style={ui.label}>Chave da NF-e</Text>
-        <Text selectable style={ui.muted}>{delivery.chaveNFe}</Text>
-        {reason ? <ErrorBox>{reason}</ErrorBox> : null}
+        <AccessKey key={delivery.chaveNFe} value={delivery.chaveNFe} />
       </View>
       {loading ? <Loading label="Carregando detalhes..." /> : null}
       {error ? <><ErrorBox>{error}</ErrorBox><Button label="Tentar novamente" secondary onPress={refresh} /></> : null}
@@ -127,7 +165,6 @@ export function DeliveryDetail({ user, initial, onBack, onCapture }: {
         </View>
       ) : null}
       {photoFailed ? <><ErrorBox>Não foi possível abrir a foto do comprovante.</ErrorBox><Button label="Atualizar foto" secondary onPress={refresh} /></> : null}
-      {canCapture(delivery) && !loading && !error ? <Button label="Capturar comprovante" onPress={() => onCapture(delivery)} /> : null}
     </ScrollView>
   );
 }
