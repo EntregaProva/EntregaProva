@@ -4,7 +4,7 @@ import { DocumentData, DocumentSnapshot } from "firebase-admin/firestore";
 import { AppDependencies } from "../dependencies.js";
 import { parseNFeXML } from "../utils/xmlParser.js";
 import { HttpError } from "../utils/httpError.js";
-import { listTenantDeliveries } from "../services/delivery-list.service.js";
+import { listTenantDeliveries, summarizeTenantDeliveries } from "../services/delivery-list.service.js";
 import { listTenantPendingDeliveries } from "../services/delivery-aging.service.js";
 import { ProofObjectMissingError } from "../services/proof-storage.js";
 import { hasValidProofSignature } from "../utils/proofFile.js";
@@ -94,6 +94,10 @@ export function createDeliveryControllers(deps: AppDependencies) {
     );
 
     res.json(result);
+  });
+
+  const summarizeDeliveries = wrap(async (req, res) => {
+    res.set("Cache-Control", "no-store").json(await summarizeTenantDeliveries(deps, req.user!));
   });
 
   const listPendingDeliveries = wrap(async (req, res) => {
@@ -224,5 +228,5 @@ export function createDeliveryControllers(deps: AppDependencies) {
     res.json({ id: req.params.id, ...update });
   });
 
-  return { authorizeDelivery, importXML, listDeliveries, listPendingDeliveries, getDelivery, submitProof, checkProof };
+  return { authorizeDelivery, importXML, listDeliveries, summarizeDeliveries, listPendingDeliveries, getDelivery, submitProof, checkProof };
 }

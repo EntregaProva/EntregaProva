@@ -46,6 +46,32 @@ firebase deploy --only firestore:indexes --project ID_REAL_DO_FIREBASE
 Aguardar os índices ficarem prontos. O emulador não comprova que o índice já
 existe na nuvem. Preservar as Security Rules deny-all para clientes.
 
+### Ordenação por data de criação das entregas
+
+Antes do merge que ativa a nova ordenação, publicar os índices acima, aguardar
+que estejam prontos e verificar os registros legados com ADC e o projeto
+explicitamente selecionado. No diretório `backend`, executar a simulação:
+
+```sh
+npm run audit:delivery-dates -- ID_REAL_DO_FIREBASE
+```
+
+A simulação retorna somente contagens. Em caso de datas ausentes,
+`--apply` usa a data de criação do documento no Firestore. A mesma opção
+normaliza timestamps e strings ISO com fuso para UTC com milissegundos. Os
+lotes usam precondição de versão e a execução pode ser retomada após conflito:
+
+```sh
+npm run audit:delivery-dates -- ID_REAL_DO_FIREBASE --apply
+npm run audit:delivery-dates -- ID_REAL_DO_FIREBASE
+```
+
+Corrigir manualmente os dados inválidos com a fonte da entrega. A nova
+ordenação depende de todas as entregas terem `criadoEm` no formato canônico.
+Confirmar `ausentes`, `normalizaveis` e `invalidas` iguais a zero e índices
+prontos antes do merge. Depois da publicação, verificar a lista, os filtros e
+o resumo em mais de uma página com um operador e um motorista de teste.
+
 ## Bucket Supabase — backend e responsável pela infraestrutura
 
 Criar o bucket como **privado**, com limite de **300000 bytes** e estes tipos:
@@ -168,6 +194,7 @@ Não foi alterado nesta revisão do backend. Ajustes necessários:
 | Fluxo | Contrato do backend para o frontend consumir |
 | --- | --- |
 | Lista | GET /api/v1/entregas -> itens e proximoCursor; mapear numeroNF, chaveNFe, destinatario, criadoEm e status |
+| Resumo | GET /api/v1/entregas/resumo -> total e porStatus de todas as entregas visíveis à sessão |
 | Importação | POST /api/v1/entregas/xml; JSON xmlContent e driverId opcional |
 | Comprovante | POST /api/v1/entregas/:id/comprovantes; foto, recebedor, dataHora e Idempotency-Key |
 | Fila de conferência | GET /api/v1/entregas?status=COMPROVADO; detalhe GET /entregas/:id para foto e XML extraído |

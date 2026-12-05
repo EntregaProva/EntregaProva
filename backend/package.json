@@ -20,6 +20,7 @@
     "verify:journey": "node scripts/verify-journey.mjs",
     "verify:package": "node scripts/verify-journey.mjs --package",
     "audit:registration-documents": "node scripts/audit-registration-documents.mjs",
+    "audit:delivery-dates": "node scripts/audit-delivery-dates.mjs",
     "cleanup:proofs": "node scripts/cleanup-proofs.mjs"
   },
   "dependencies": {
