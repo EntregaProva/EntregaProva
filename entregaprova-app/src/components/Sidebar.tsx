@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { VIEWS_BY_ROLE, type View } from "../views.ts";
 import { followAppLink, routePath } from "../routing.ts";
 import Icon, { type IconName } from "./Icon.tsx";
@@ -21,24 +21,53 @@ const ITENS: { view: View; icon: IconName; label: string }[] = [
 export default function Sidebar({ view, role, onNavigate }: SidebarProps) {
   const allowedViews: readonly View[] = VIEWS_BY_ROLE[role];
   const [menuOpen, setMenuOpen] = useState(false);
+  const sidebar = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
 
-  function navigate(next: View) {
+  const closeMenu = useCallback(() => {
     setMenuOpen(false);
+    toggle.current?.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const mobile = window.matchMedia("(max-width: 700px)");
+
+    function handleOutsideClick(event: MouseEvent) {
+      if (event.target instanceof Node && !sidebar.current?.contains(event.target)) closeMenu();
+    }
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      closeMenu();
+    }
+
+    function handleViewportChange(event: MediaQueryListEvent) {
+      if (!event.matches) setMenuOpen(false);
+    }
+
+    document.addEventListener("click", handleOutsideClick, true);
+    document.addEventListener("keydown", handleEscape);
+    mobile.addEventListener?.("change", handleViewportChange);
+    return () => {
+      document.removeEventListener("click", handleOutsideClick, true);
+      document.removeEventListener("keydown", handleEscape);
+      mobile.removeEventListener?.("change", handleViewportChange);
+    };
+  }, [menuOpen, closeMenu]);
+
+  function navigate(next: View) {
+    const previousPath = window.location.pathname;
     onNavigate(next);
     if (toggle.current?.getClientRects().length) {
-      toggle.current?.focus({ preventScroll: true });
-      window.scrollTo({ top: 0, behavior: "instant" });
+      closeMenu();
+      if (previousPath !== window.location.pathname) window.scrollTo({ top: 0, behavior: "instant" });
     }
   }
 
   return (
-    <aside className="sidebar" onKeyDown={(event) => {
-      if (menuOpen && event.key === "Escape") {
-        setMenuOpen(false);
-        toggle.current?.focus();
-      }
-    }}>
+    <aside className="sidebar" ref={sidebar}>
       <div className="sidebar-header">
         <a
           className="brand"

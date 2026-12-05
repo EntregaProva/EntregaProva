@@ -19,7 +19,6 @@ import ReviewPage from "./pages/ReviewPage.tsx";
 import { useAppRoute, type Navigate } from "./routing.ts";
 import { TITULO, VIEWS_BY_ROLE, type View } from "./views.ts";
 import "./components/AppShell.css";
-import "./components/InstalledApp.css";
 
 function Shell() {
   const { user, role, session, authIssue, loading, signOut } = useAuth();

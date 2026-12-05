@@ -8,9 +8,6 @@ export default function TopBar({ view }: { view: View }) {
 
   return (
     <header className="topbar">
-      <div className="mobile-brand">
-        <img src="/logo-entregaprova.png" alt="EntregaProva" className="mobile-logo" />
-      </div>
       <div className="breadcrumb">
         Painel <span>/</span> {TITULO[view]}
       </div>
