@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, isTransientProofError, mensagemDoErro } from "../api/client.ts";
-import { sendProof } from "../api/deliveries.ts";
 import type { RoleSession } from "../auth/roleSession.ts";
 import {
-  claimProof, proofScope, readQueue, removeFailedProof, resumeQueue, settleProof, type QueuedProof,
+  claimProof, proofScope, readQueue, recoverLegacyProofs, removeFailedProof, resumeQueue, settleProof,
+  type ProofOutcome, type QueuedProof,
 } from "./proofStore.ts";
+import { otherProofMessage, reconcileProof, recoverableProofFailures, type ProofResolution } from "./proofReconciliation.ts";
+
+type ResolvedProof = ProofResolution & { deliveryId: string; invoiceNumber?: string };
 
 interface QueueState {
   entries: QueuedProof[];
   online: boolean;
   active?: { deliveryId: string; waking: boolean };
-  sent?: { deliveryId: string };
+  resolution?: ResolvedProof;
   issue?: string;
 }
 
@@ -46,7 +49,11 @@ export function useProofQueue(session: RoleSession | null) {
       state = { ...state, ...patch };
       if (!disposed) setView({ session: account, state });
     };
-    const tellTabs = (sent?: string) => { if (!disposed) channel?.postMessage({ scope, sent }); };
+    const tellTabs = (resolution?: ResolvedProof) => {
+      if (!disposed) channel?.postMessage({
+        scope, resolution, sent: resolution?.kind === "confirmed" ? resolution.deliveryId : undefined,
+      });
+    };
     const signalChange = () => {
       tellTabs();
       void process();
@@ -70,37 +77,42 @@ export function useProofQueue(session: RoleSession | null) {
             inFlight = controller;
             pausing = false;
             try {
-              if (disposed) controller.abort();
-              show({ active: { deliveryId: proof.deliveryId, waking: false } });
-              await sendProof({
-                deliveryId: proof.deliveryId,
-                receiverName: proof.receiverName,
-                capturedAt: proof.capturedAt,
-                idempotencyKey: proof.idempotencyKey,
-                photo: new File([proof.photo], proof.fileName, { type: proof.photo.type, lastModified: Date.parse(proof.capturedAt) }),
-              }, {
-                session: account, signal: controller.signal,
-                onWaking: (waking) => show({ active: { deliveryId: proof.deliveryId, waking } }),
-              });
-              if (await settleProof(account, proof.deliveryId, owner, { sent: true })) {
-                show({ sent: { deliveryId: proof.deliveryId } });
-                tellTabs(proof.deliveryId);
+              let resolution: ResolvedProof | undefined;
+              let outcome: ProofOutcome;
+              try {
+                if (disposed) controller.abort();
+                show({ active: { deliveryId: proof.deliveryId, waking: false } });
+                const result = await reconcileProof({
+                  deliveryId: proof.deliveryId,
+                  receiverName: proof.receiverName,
+                  capturedAt: proof.capturedAt,
+                  idempotencyKey: proof.idempotencyKey,
+                  photo: new File([proof.photo], proof.fileName, { type: proof.photo.type, lastModified: Date.parse(proof.capturedAt) }),
+                }, {
+                  session: account, signal: controller.signal,
+                  onWaking: (waking) => show({ active: { deliveryId: proof.deliveryId, waking } }),
+                });
+                resolution = { ...result, deliveryId: proof.deliveryId, invoiceNumber: proof.invoiceNumber };
+                outcome = result.kind === "confirmed" ? { sent: true } : {
+                  sent: false, deliveryAdvanced: true, failure: otherProofMessage, nextAttemptAt: 0,
+                };
+              } catch (error) {
+                const delay = Math.min(60_000, 5000 * 2 ** Math.min(proof.attempts - 1, 4));
+                const authChanged = error instanceof ApiError && (error.status === 401 || error.code === "SESSAO_ALTERADA");
+                const waiting = disposed || authChanged || isTransientProofError(error);
+                const message = mensagemDoErro(error);
+                outcome = waiting ? {
+                  sent: false, warning: disposed ? undefined : message, nextAttemptAt: Date.now() + (authChanged ? 60_000 : delay),
+                  paused: pausing,
+                } : { sent: false, failure: message, nextAttemptAt: 0 };
               }
-            } catch (error) {
-              const delay = Math.min(60_000, 5000 * 2 ** Math.min(proof.attempts - 1, 4));
-              const authChanged = error instanceof ApiError && (error.status === 401 || error.code === "SESSAO_ALTERADA");
-              const waiting = disposed || authChanged || isTransientProofError(error);
-              const message = mensagemDoErro(error);
-              await settleProof(account, proof.deliveryId, owner, waiting ? {
-                sent: false, warning: disposed ? undefined : message, nextAttemptAt: Date.now() + (authChanged ? 60_000 : delay),
-                paused: pausing,
-              } : { sent: false, failure: message, nextAttemptAt: 0 });
-              tellTabs();
+              const settled = await settleProof(account, proof.deliveryId, owner, outcome);
+              if (settled) tellTabs(resolution);
+              if (!disposed) show({ entries: await readQueue(account), ...(settled && resolution ? { resolution } : {}) });
             } finally {
               inFlight = undefined;
               show({ active: undefined });
             }
-            if (!disposed) show({ entries: await readQueue(account) });
           }
         }
       } catch {
@@ -141,7 +153,13 @@ export function useProofQueue(session: RoleSession | null) {
     const onVisible = () => { if (document.visibilityState === "visible") void process(); };
     const onMessage = (event: MessageEvent) => {
       if (event.data?.scope !== scope) return;
-      if (typeof event.data.sent === "string") show({ sent: { deliveryId: event.data.sent } });
+      const { resolution, sent } = event.data;
+      if (typeof sent === "string") {
+        show({ resolution: { kind: "confirmed", deliveryId: sent, photoAvailable: resolution?.photoAvailable !== false,
+          invoiceNumber: typeof resolution?.invoiceNumber === "string" ? resolution.invoiceNumber : undefined } });
+      } else if (resolution?.kind === "other-proof" && typeof resolution.deliveryId === "string") {
+        show({ resolution: { kind: "other-proof", deliveryId: resolution.deliveryId } });
+      }
       void process();
     };
 
@@ -165,7 +183,10 @@ export function useProofQueue(session: RoleSession | null) {
     window.addEventListener("offline", onOffline);
     document.addEventListener("visibilitychange", onVisible);
     channel?.addEventListener("message", onMessage);
-    void process();
+    void recoverLegacyProofs(account, recoverableProofFailures).then(process, () => {
+      show({ issue: STORAGE_ERROR });
+      void process();
+    });
     return () => {
       disposed = true;
       inFlight?.abort();

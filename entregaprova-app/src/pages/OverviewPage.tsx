@@ -57,9 +57,12 @@ function RecentDelivery({ delivery }: { delivery: Delivery }) {
   );
 }
 
-export default function OverviewPage({ onNavigate }: { onNavigate: (view: View) => void }) {
+export default function OverviewPage({ onNavigate, refreshSignal }: {
+  onNavigate: (view: View) => void;
+  refreshSignal?: object;
+}) {
   const { role, user } = useAuth();
-  const { data, error, loading, reload } = useDeliveryPages();
+  const { data, error, loading, reload } = useDeliveryPages(undefined, undefined, refreshSignal);
   const deliveries = useMemo(() => data ?? [], [data]);
   const resumo = useMemo(() => resumoDasEntregas(deliveries), [deliveries]);
   const metrics = useMemo(() => resumoDeStatus(deliveries), [deliveries]);

@@ -43,7 +43,8 @@ interface StoredPage extends Page {
   updatedAt: number;
 }
 
-const LEASE_MS = 90_000;
+// Uma tentativa pode incluir o POST e uma consulta de estado, de até 45 s cada.
+const LEASE_MS = 120_000;
 
 export const proofScope = ({ uid, tenantId }: RoleSession) => JSON.stringify([uid, tenantId]);
 
@@ -174,7 +175,7 @@ export function claimProof(session: RoleSession, owner: string, now = Date.now()
 
 export type ProofOutcome =
   | { sent: true }
-  | { sent: false; failure?: string; warning?: string; nextAttemptAt: number; paused?: boolean };
+  | { sent: false; failure?: string; warning?: string; nextAttemptAt: number; paused?: boolean; deliveryAdvanced?: boolean };
 
 export function settleProof(session: RoleSession, deliveryId: string, owner: string, outcome: ProofOutcome) {
   return transaction(["queue", "pages"], "readwrite", async (tx) => {
@@ -184,19 +185,33 @@ export function settleProof(session: RoleSession, deliveryId: string, owner: str
     if (!item || item.lease?.owner !== owner) return false;
     if (outcome.sent) {
       await result(queue.delete(key));
-      const pages = tx.objectStore("pages");
-      const savedPages = await result<StoredPage[]>(pages.index("scope").getAll(pageScope(session)));
-      for (const page of savedPages) {
-        const items = page.items.filter((delivery) => delivery.id !== deliveryId);
-        if (items.length !== page.items.length) await result(pages.put({ ...page, items }));
-      }
     } else {
       await result(queue.put({
         ...item, lease: undefined, failure: outcome.failure, warning: outcome.warning,
         paused: outcome.paused ?? false, nextAttemptAt: outcome.nextAttemptAt,
       }));
     }
+    if (outcome.sent || outcome.deliveryAdvanced) {
+      const pages = tx.objectStore("pages");
+      const savedPages = await result<StoredPage[]>(pages.index("scope").getAll(pageScope(session)));
+      for (const page of savedPages) {
+        const items = page.items.filter((delivery) => delivery.id !== deliveryId);
+        if (items.length !== page.items.length) await result(pages.put({ ...page, items }));
+      }
+    }
     return true;
+  });
+}
+
+export function recoverLegacyProofs(session: RoleSession, errors: ReadonlySet<string>) {
+  return transaction(["queue"], "readwrite", async (tx) => {
+    const queue = tx.objectStore("queue");
+    const entries = await result<StoredProof[]>(queue.index("scope").getAll(proofScope(session)));
+    const now = Date.now();
+    for (const entry of entries) {
+      if (!entry.failure || !errors.has(entry.failure) || entry.paused || (entry.lease && entry.lease.until > now)) continue;
+      await result(queue.put({ ...entry, failure: undefined, nextAttemptAt: 0 }));
+    }
   });
 }
 

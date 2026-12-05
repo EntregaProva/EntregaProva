@@ -84,8 +84,11 @@ export async function listDeliveries(cursor: string | null, status?: DeliverySta
   return { items: page.itens.map(adaptDelivery), nextCursor: page.proximoCursor };
 }
 
-export async function getDelivery(id: string): Promise<Delivery> {
-  const raw = await apiFetch<BackendDelivery>(`/deliveries/${encodeURIComponent(id)}`);
+export async function getDelivery(id: string, options?: { signal?: AbortSignal; session?: ApiSession }): Promise<Delivery> {
+  const path = `/deliveries/${encodeURIComponent(id)}`;
+  const raw = options
+    ? await apiFetch<BackendDelivery>(path, { signal: options.signal }, { session: options.session })
+    : await apiFetch<BackendDelivery>(path);
   return adaptDelivery(raw);
 }
 
