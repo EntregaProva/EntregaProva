@@ -21,6 +21,8 @@ jobs:
             node: 24
           - package: entregaprova-app
             node: 22
+          - package: mobile
+            node: 22
     defaults:
       run:
         working-directory: ${{ matrix.package }}
@@ -41,14 +43,15 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
-      - run: npm run test
-        if: matrix.package == 'entregaprova-app'
+        if: matrix.package != 'mobile'
+      - run: npm run typecheck
+        if: matrix.package == 'mobile'
       - run: npm run test:smoke
         if: matrix.package == 'backend'
       - run: npm run test:emulator
         if: matrix.package == 'backend'
       - run: npm test
-        if: matrix.package == 'entregaprova-app'
+        if: matrix.package != 'backend'
 
   npm-audit:
     name: ${{ matrix.package }} (npm audit)
