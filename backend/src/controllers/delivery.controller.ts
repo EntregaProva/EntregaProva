@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Request, RequestHandler } from "express";
 import { AppDependencies } from "../dependencies.js";
 import { parseNFeXML } from "../utils/xmlParser.js";
@@ -10,6 +11,7 @@ import { isDeliveryId } from "../utils/deliveryId.js";
 import { validateNFeKey } from "../utils/nfeKeyValidator.js";
 import { authorizeDeliveryData, requireProofForReview } from "../services/delivery-state.js";
 import { registerProof } from "../services/delivery-proof.service.js";
+import { appendProofEvent } from "../services/proof-audit.js";
 
 export const SIGNED_URL_MS = 15 * 60 * 1000;
 const text = (value: unknown, max = 200): value is string =>
@@ -180,8 +182,9 @@ export function createDeliveryControllers(deps: AppDependencies) {
       throw new HttpError(400, "Decisão inválida ou motivo da rejeição ausente");
     }
     const ref = refFor(req);
+    const eventId = randomUUID();
     const update = {
-      status: aprovado ? "CONFERIDO" : "REJEITADO",
+      status: aprovado ? "CONFERIDO" as const : "REJEITADO" as const,
       conferencia: {
         aprovado, motivoRejeicao: aprovado ? null : motivo.trim(),
         conferidoPor: req.user!.uid, conferidoEm: new Date().toISOString(),
@@ -191,6 +194,10 @@ export function createDeliveryControllers(deps: AppDependencies) {
       const data = authorizeDeliveryData(req.user!, await tx.get(ref));
       requireProofForReview(data.status);
       tx.update(ref, update);
+      appendProofEvent(deps.db, tx, ref, req.user!, {
+        id: eventId, action: aprovado ? "APROVADO" : "REJEITADO", before: "COMPROVADO", after: update.status,
+        sha256: typeof data.comprovante?.sha256 === "string" ? data.comprovante.sha256 : undefined,
+      });
     });
     res.json({ id: req.params.id, ...update });
   });

@@ -147,6 +147,9 @@ export interface components {
             dataHoraEntrega?: string;
             /** Format: date-time */
             enviadoEm?: string;
+            sha256?: string;
+            /** @enum {unknown} */
+            tipoArquivo?: "image/jpeg" | "image/png" | "image/webp" | "application/pdf";
         };
         DeliveryWire: {
             id: string;

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import request from "supertest";
 import { unzipSync, strFromU8 } from "fflate";
+import { PDFDocument } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../../src/app.js";
 import { parsePackageRequest } from "../../src/services/proof-package.service.js";
@@ -53,6 +54,9 @@ describe("US-05 - pacote pela API", () => {
     const summary = JSON.parse(strFromU8(files["resumo.json"]));
     expect(summary).toMatchObject({ quantidadeEntregas: 1, valorTotal: 10 });
     const manifest = JSON.parse(strFromU8(files["manifesto.json"]));
+    expect(manifest.arquivos).toContainEqual(expect.objectContaining({
+      arquivo: `fotos/${key}.jpg`, origemHash: "EXPORTACAO",
+    }));
     for (const item of manifest.arquivos) {
       expect(createHash("sha256").update(files[item.arquivo]).digest("hex")).toBe(item.sha256);
     }
@@ -69,6 +73,26 @@ describe("US-05 - pacote pela API", () => {
     expect((await request(f.app).get(`${endpoint}/${body.id}`).auth("operatorB", { type: "bearer" })).status).toBe(404);
     expect((await request(f.app).get(`${endpoint}/${body.id}`).auth("driver", { type: "bearer" })).status).toBe(403);
     expect((await request(f.app).get(`${endpoint}/${body.id}/arquivo`)).status).toBe(403);
+  });
+
+  it("exporta resumo PDF no ZIP e distingue um hash registrado de um calculado na exportação", async () => {
+    const f = prepared();
+    const { comprovante } = f.documents.get(path())!;
+    comprovante.sha256 = createHash("sha256").update(jpeg).digest("hex");
+    const created = await create(f, { ...input, formatoResumo: "PDF" });
+    const ready = await finished(f, created.body.id);
+    const response = await getZip(f, ready.urlDownload);
+    expect(response.status).toBe(200);
+    const files = unzipSync(response.body);
+    expect((await PDFDocument.load(files["resumo.pdf"])).getPageCount()).toBe(1);
+    const manifest = JSON.parse(strFromU8(files["manifesto.json"]));
+    expect(manifest.arquivos).toContainEqual({ arquivo: `fotos/${key}.jpg`, sha256: comprovante.sha256, origemHash: "RECEBIMENTO" });
+
+    f.objects.set(f.object, Buffer.concat([jpeg, Buffer.from([1])]));
+    const altered = await create(f, { ...input, formatoResumo: "PDF" });
+    expect(await finished(f, altered.body.id)).toMatchObject({
+      status: "FALHOU", erro: "Comprovante diverge do hash registrado no recebimento",
+    });
   });
 
   it("gera resumo CSV sob demanda e registra seu hash no manifesto", async () => {
@@ -191,7 +215,7 @@ describe("US-05 - pacote pela API", () => {
   });
 
   it.each([null, {}, { ...input, entregaIds: [] }, { ...input, entregaIds: [key, key] },
-    { ...input, formato: "PDF" }, { ...input, formatoResumo: "PDF" }, { ...input, inicio: "ontem" },
+    { ...input, formato: "PDF" }, { ...input, formatoResumo: "XLS" }, { ...input, inicio: "ontem" },
     { ...input, inicio: "2026-11-02T00:00:00.000Z" },
     { ...input, inicio: "2026-11-03T00:00:00.000Z", fim: "2026-11-02T00:00:00.000Z" },
   ])("recusa pedido inválido %j", body => { expect(() => parsePackageRequest(body)).toThrow(); });

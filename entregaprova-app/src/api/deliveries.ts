@@ -21,6 +21,8 @@ export interface Proof {
   receiverName: string;
   capturedAt: string;
   expiresAt?: string;
+  mime?: BackendProof["tipoArquivo"];
+  sha256?: string;
 }
 
 export interface Delivery {
@@ -60,6 +62,8 @@ function adaptDelivery(raw: BackendDelivery): Delivery {
         receiverName: proof.recebedorNome ?? "",
         capturedAt: proof.dataHoraEntrega ?? "",
         expiresAt: proof.expiraEm ?? undefined,
+        ...(proof.tipoArquivo ? { mime: proof.tipoArquivo } : {}),
+        ...(proof.sha256 ? { sha256: proof.sha256 } : {}),
       },
     } : {}),
   };

@@ -5,6 +5,7 @@ import type { AppDependencies } from "../dependencies.js";
 import { HttpError } from "../utils/httpError.js";
 import { hasValidProofSignature } from "../utils/proofFile.js";
 import { MAX_PROOF_BYTES } from "../config/proof.js";
+import { createProofPackagePdf } from "./proof-package-pdf.js";
 
 const LINK_MS = 15 * 60_000;
 const LEASE_MS = 10 * 60_000;
@@ -18,7 +19,7 @@ interface PackageRequest {
   entregaIds?: string[];
   inicio?: string;
   fim?: string;
-  formatoResumo?: "JSON" | "CSV";
+  formatoResumo?: "JSON" | "CSV" | "PDF";
 }
 interface Entry {
   id: string;
@@ -28,6 +29,7 @@ interface Entry {
   path: string;
   arquivo: string;
   sha256: string;
+  origemHash?: "RECEBIMENTO" | "EXPORTACAO";
 }
 interface PackageJob extends PackageRequest {
   status: "PROCESSANDO" | "PRONTO" | "FALHOU";
@@ -57,8 +59,8 @@ export function parsePackageRequest(body: unknown): PackageRequest {
   if (value.formato !== undefined && value.formato !== "ZIP") throw new HttpError(400, "Formato disponível: ZIP");
   const result: PackageRequest = { embarcadorId: value.embarcadorId };
   if (value.formatoResumo !== undefined) {
-    if (value.formatoResumo !== "JSON" && value.formatoResumo !== "CSV") {
-      throw new HttpError(400, "Formato de resumo disponível: JSON ou CSV");
+    if (value.formatoResumo !== "JSON" && value.formatoResumo !== "CSV" && value.formatoResumo !== "PDF") {
+      throw new HttpError(400, "Formato de resumo disponível: JSON, CSV ou PDF");
     }
     result.formatoResumo = value.formatoResumo;
   }
@@ -148,10 +150,16 @@ export function createProofPackageService(deps: AppDependencies) {
         throw new HttpError(410, "Comprovante indisponível ou expirado");
       }
       const { bytes, extension } = await proof(path);
+      const sha256 = digest(bytes);
+      const receivedHash = delivery.comprovante?.sha256;
+      if (typeof receivedHash === "string" && receivedHash !== sha256) {
+        throw new HttpError(409, "Comprovante diverge do hash registrado no recebimento");
+      }
       total += bytes.length;
       if (total > MAX_BYTES) throw new HttpError(413, "Pacote excede 20 MiB; divida a seleção");
       entries.push({ id, numeroNF: String(delivery.numeroNF ?? ""), valorTotal: Number(delivery.valorTotal ?? 0),
-        criadoEm: delivery.criadoEm, path, arquivo: `fotos/${id}.${extension}`, sha256: digest(bytes) });
+        criadoEm: delivery.criadoEm, path, arquivo: `fotos/${id}.${extension}`, sha256,
+        origemHash: typeof receivedHash === "string" ? "RECEBIMENTO" : "EXPORTACAO" });
     }
     return entries;
   }
@@ -235,8 +243,9 @@ export function createProofPackageService(deps: AppDependencies) {
           valorTotal: job.entradas.reduce((sum, entry) => sum + Math.round(entry.valorTotal * 100), 0) / 100,
           entregas: job.entradas.map(({ id, numeroNF, valorTotal, criadoEm }) => ({ id, numeroNF, valorTotal, criadoEm })) };
         const csv = job.formatoResumo === "CSV";
-        const reportName = csv ? "resumo.csv" : "resumo.json";
-        const report = Buffer.from(csv ? [
+        const pdf = job.formatoResumo === "PDF";
+        const reportName = pdf ? "resumo.pdf" : csv ? "resumo.csv" : "resumo.json";
+        const report = Buffer.from(pdf ? await createProofPackagePdf(summary) : csv ? [
           "pacoteId,embarcadorId,inicio,fim,quantidadeEntregas,valorTotalPacote,entregaId,numeroNF,valorTotalEntrega,criadoEm",
           ...summary.entregas.map(entry => [
             id, summary.embarcadorId, summary.inicio, summary.fim, summary.quantidadeEntregas,
@@ -246,7 +255,7 @@ export function createProofPackageService(deps: AppDependencies) {
         files[reportName] = report;
         files["manifesto.json"] = Buffer.from(JSON.stringify({ algoritmo: "SHA-256", arquivos: [
           { arquivo: reportName, sha256: digest(report) },
-          ...job.entradas.map(({ arquivo, sha256 }) => ({ arquivo, sha256 })),
+          ...job.entradas.map(({ arquivo, sha256, origemHash }) => ({ arquivo, sha256, origemHash: origemHash ?? "EXPORTACAO" })),
         ] }, null, 2));
         return Buffer.from(zipSync(files, { level: 0 }));
       } finally { downloads--; }
