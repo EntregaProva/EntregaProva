@@ -3,3 +3,9 @@
 
 # Quem pode revisar alterações no CODEOWNERS
 /.github/CODEOWNERS @mahluoliveira @jppellearch
+/.github/workflows/ @mahluoliveira @jppellearch
+/SECURITY.md @mahluoliveira @jppellearch
+/mobile/eas.json @mahluoliveira @jppellearch
+/firebase.json @mahluoliveira @jppellearch
+/firestore.rules @mahluoliveira @jppellearch
+/storage.rules @mahluoliveira @jppellearch
