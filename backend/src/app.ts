@@ -20,6 +20,8 @@ export function createApp(deps: AppDependencies) {
     const requestId = randomUUID();
     const started = Date.now();
     res.setHeader("X-Request-Id", requestId);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "no-referrer");
     res.locals.requestId = requestId;
     res.on("finish", () => deps.logger.info({
       severity: res.statusCode >= 500 ? "ERROR" : res.statusCode >= 400 ? "WARNING" : "INFO",
@@ -57,7 +59,10 @@ export function createApp(deps: AppDependencies) {
   app.get("/", (_req, res) => res.json({ message: "EntregaProva API está ativa!" }));
   // JSON escaping can expand a 1 MiB XML string up to sixfold.
   app.use(express.json({ limit: 7 * 1024 * 1024 }));
-  app.use("/api/v1", createRoutes(deps));
+  app.use("/api/v1", (_req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+    next();
+  }, createRoutes(deps));
   app.use((_req, res) => res.status(404).json({ error: "Rota não encontrada" }));
   const handleError: ErrorRequestHandler = (error, _req, res, _next) => {
     let status = 500;

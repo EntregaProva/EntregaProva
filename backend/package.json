@@ -23,7 +23,8 @@
     "audit:delivery-dates": "node scripts/audit-delivery-dates.mjs",
     "cleanup:proofs": "node scripts/cleanup-proofs.mjs",
     "contract:generate": "openapi-typescript openapi.yaml -o ../entregaprova-app/src/api/schema.d.ts && openapi-typescript openapi.yaml -o ../mobile/src/api-schema.d.ts",
-    "contract:check": "openapi-typescript openapi.yaml -o ../entregaprova-app/src/api/schema.d.ts --check && openapi-typescript openapi.yaml -o ../mobile/src/api-schema.d.ts --check"
+    "contract:check": "openapi-typescript openapi.yaml -o ../entregaprova-app/src/api/schema.d.ts --check && openapi-typescript openapi.yaml -o ../mobile/src/api-schema.d.ts --check",
+    "privacy:account": "node scripts/process-account-deletion.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.0",
