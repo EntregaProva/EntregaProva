@@ -3,6 +3,7 @@ import { TITULO, type View } from "./views.ts";
 
 const VIEWS = Object.keys(TITULO) as View[];
 const DETAIL_VIEWS = new Set<View>(["entregas", "capturar", "conferir"]);
+const DELIVERY_ID = /^(?:\d{44}|avulso_[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/;
 const HISTORY_KEY = "entregaprovaIndex";
 
 export interface Route {
@@ -13,11 +14,13 @@ export interface Route {
 export type Navigate = (view: View, deliveryId?: string, replace?: boolean) => void;
 
 export function parseRoute(path: string): Route | null {
-  const match = /^\/([a-z]+)(?:\/(\d{44}))?\/?$/.exec(path);
+  const match = /^\/([a-z]+)(?:\/([^/]+))?\/?$/.exec(path);
   if (!match) return null;
   const view = VIEWS.find((candidate) => candidate === match[1]);
   const deliveryId = match[2];
-  return view && (!deliveryId || DETAIL_VIEWS.has(view)) ? { view, deliveryId } : null;
+  return view && (!deliveryId || (DETAIL_VIEWS.has(view) && DELIVERY_ID.test(deliveryId)))
+    ? { view, deliveryId }
+    : null;
 }
 
 export function routePath(view: View, deliveryId?: string): string {

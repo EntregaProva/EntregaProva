@@ -21,6 +21,8 @@ jobs:
             node: 24
           - package: entregaprova-app
             node: 22
+          - package: mobile
+            node: 22
     defaults:
       run:
         working-directory: ${{ matrix.package }}
@@ -41,14 +43,40 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
-      - run: npm run test
-        if: matrix.package == 'entregaprova-app'
+        if: matrix.package != 'mobile'
+      - run: npm run typecheck
+        if: matrix.package == 'mobile'
       - run: npm run test:smoke
         if: matrix.package == 'backend'
       - run: npm run test:emulator
         if: matrix.package == 'backend'
       - run: npm test
-        if: matrix.package == 'entregaprova-app'
+        if: matrix.package != 'backend'
+
+  e2e-portal:
+    name: Portal com Firebase Emulator e Chromium
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            entregaprova-app/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci --prefix backend
+      - run: npm ci --prefix entregaprova-app
+      - working-directory: entregaprova-app
+        run: npx playwright install --with-deps chromium
+      - run: >-
+          npx --yes firebase-tools@13.35.1 emulators:exec --only auth,firestore,storage
+          --project demo-entregaprova
+          "npm run seed --prefix backend && npm run test:e2e --prefix entregaprova-app"
 
   npm-audit:
     name: ${{ matrix.package }} (npm audit)
