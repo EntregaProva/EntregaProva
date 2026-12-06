@@ -29,10 +29,11 @@ self.addEventListener("fetch", (event) => {
       request.headers.has("Authorization") || url.pathname === "/api" || url.pathname.startsWith("/api/")) return;
 
   if (request.mode === "navigate" && request.headers.get("Accept")?.includes("text/html")) {
+    const documentPath = STATIC.has(url.pathname) && url.pathname.endsWith(".html") ? url.pathname : "/";
     // Use the shell paired with this worker so a waiting update can't mix revisions.
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
-      return (await cache.match("/", { ignoreVary: true })) ?? fetch(request);
+      return (await cache.match(documentPath, { ignoreVary: true })) ?? fetch(request);
     })());
   } else if (STATIC.has(url.pathname) && !url.search && !request.headers.has("Range")) {
     event.respondWith((async () => {

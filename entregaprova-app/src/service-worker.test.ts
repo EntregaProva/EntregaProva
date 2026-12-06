@@ -12,7 +12,8 @@ function fixture() {
   const match = vi.fn().mockResolvedValue(shell);
   const cache = { open: vi.fn().mockResolvedValue({ match }) };
   const fetch = vi.fn();
-  const script = source.replace('"__CACHE_VERSION__"', '"1"').replace('"__PRECACHE_FILES__"', '["/","/assets/index.js"]');
+  const script = source.replace('"__CACHE_VERSION__"', '"1"')
+    .replace('"__PRECACHE_FILES__"', '["/","/conta.html","/assets/index.js"]');
   new Function("self", "caches", "fetch", script)(self, cache, fetch);
   return { handlers, match, fetch, self, shell };
 }
@@ -33,6 +34,21 @@ it("responde com o shell da mesma revisão em um link direto e exclui a API", as
   expect(respondWith).not.toHaveBeenCalled();
   handlers.get("fetch")?.({ request: { ...request, headers: new Headers({ Authorization: "Bearer token" }) }, respondWith });
   expect(respondWith).not.toHaveBeenCalled();
+});
+
+it("abre o documento público de conta pelo caminho original mesmo com consulta e âncora", async () => {
+  const { handlers, match, fetch } = fixture();
+  const document = new Response("conta");
+  match.mockResolvedValue(document);
+  const request = {
+    method: "GET", mode: "navigate", url: "https://entregaprova.example/conta.html?origem=portal#suporte",
+    headers: new Headers({ Accept: "text/html" }),
+  };
+  const respondWith = vi.fn();
+  handlers.get("fetch")?.({ request, respondWith });
+  await expect(respondWith.mock.calls[0][0]).resolves.toBe(document);
+  expect(match).toHaveBeenCalledWith("/conta.html", { ignoreVary: true });
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it("ativa a revisão em espera por mensagem explícita", () => {
