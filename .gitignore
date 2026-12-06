@@ -11,6 +11,8 @@ node_modules/
 dist/
 build/
 coverage/
+/entregaprova-app/test-results/
+/entregaprova-app/playwright-report/
 
 # Artefatos Android e iOS locais, excluídos também do pacote do EAS
 /mobile/android/
