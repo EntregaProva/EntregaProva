@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/conta/exclusao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["consultarExclusaoDeConta"];
+        put?: never;
+        /** @description Exige reautenticação recente. A repetição retorna o mesmo protocolo. */
+        post: operations["solicitarExclusaoDeConta"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/deliveries": {
         parameters: {
             query?: never;
@@ -104,6 +121,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccountDeletion: {
+            /** Format: uuid */
+            protocolo: string;
+            /** @enum {unknown} */
+            status: "RECEBIDA" | "EM_ANALISE" | "CONCLUIDA";
+            /** Format: date-time */
+            solicitadaEm: string;
+        };
         /** @enum {string} */
         DeliveryStatus: "PENDENTE" | "COMPROVADO" | "CONFERIDO" | "REJEITADO";
         DeliveryPage: {
@@ -194,6 +219,55 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    consultarExclusaoDeConta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Solicitação da própria conta ou nulo quando ainda não existe */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountDeletion"] | null;
+                };
+            };
+            default: components["responses"]["Erro"];
+        };
+    };
+    solicitarExclusaoDeConta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @constant */
+                    confirmar: true;
+                };
+            };
+        };
+        responses: {
+            /** @description Solicitação registrada ou recuperada */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountDeletion"];
+                };
+            };
+            default: components["responses"]["Erro"];
+        };
+    };
     listarEntregas: {
         parameters: {
             query?: {

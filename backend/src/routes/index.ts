@@ -6,15 +6,19 @@ import { AppDependencies } from "../dependencies.js";
 import { createProofPackageControllers } from "../controllers/proof-package.controller.js";
 import { acceptUserInvitation, createUserController, searchDriversController } from "../controllers/user.controller.js";
 import { createRegistrationController } from "../controllers/registration.controller.js";
+import { createAccountDeletionControllers } from "../controllers/account-deletion.controller.js";
 
 export function createRoutes(deps: AppDependencies) {
   const routes = Router();
   const c = createDeliveryControllers(deps);
   const packages = createProofPackageControllers(deps);
+  const deletion = createAccountDeletionControllers(deps);
   // The download capability is short-lived and verified by the package service.
   routes.get("/pacotes-comprovacao/:id/arquivo", packages.download);
   routes.post("/cadastros", createRegistrationController(deps));
   routes.post("/convites/aceitar", acceptUserInvitation(deps));
+  routes.get("/conta/exclusao", deletion.get);
+  routes.post("/conta/exclusao", deletion.request);
   routes.use(authenticateToken(deps.auth));
   routes.post("/usuarios", requireRole(["admin"]), createUserController(deps));
   routes.get("/usuarios/motoristas", requireRole(["admin", "operator"]), searchDriversController(deps));

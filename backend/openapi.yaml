@@ -8,6 +8,40 @@ servers:
 security:
   - firebase: []
 paths:
+  /conta/exclusao:
+    get:
+      operationId: consultarExclusaoDeConta
+      responses:
+        '200':
+          description: Solicitação da própria conta ou nulo quando ainda não existe
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/AccountDeletion'
+                  - { type: 'null' }
+        default:
+          $ref: '#/components/responses/Erro'
+    post:
+      operationId: solicitarExclusaoDeConta
+      description: Exige reautenticação recente. A repetição retorna o mesmo protocolo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirmar]
+              properties:
+                confirmar: { const: true }
+      responses:
+        '202':
+          description: Solicitação registrada ou recuperada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountDeletion' }
+        default:
+          $ref: '#/components/responses/Erro'
   /deliveries:
     get:
       operationId: listarEntregas
@@ -164,6 +198,13 @@ components:
               error: { type: string }
               code: { type: string }
   schemas:
+    AccountDeletion:
+      type: object
+      required: [protocolo, status, solicitadaEm]
+      properties:
+        protocolo: { type: string, format: uuid }
+        status: { enum: [RECEBIDA, EM_ANALISE, CONCLUIDA] }
+        solicitadaEm: { type: string, format: date-time }
     DeliveryStatus:
       type: string
       enum: [PENDENTE, COMPROVADO, CONFERIDO, REJEITADO]

@@ -5,7 +5,7 @@ import type { ProofStorage } from "./services/proof-storage.js";
 export interface AppDependencies {
   auth: Pick<Auth, "setCustomUserClaims" | "getUser" | "getUserByEmail" | "listUsers"> & {
     verifyIdToken(token: string, checkRevoked?: boolean): Promise<{
-      uid: string; tenantId?: unknown; role?: unknown; email_verified?: boolean; email?: string;
+      uid: string; tenantId?: unknown; role?: unknown; email_verified?: boolean; email?: string; auth_time?: number;
     }>;
   };
   db: Pick<Firestore, "doc" | "collection" |"runTransaction">;

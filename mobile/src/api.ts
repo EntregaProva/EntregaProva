@@ -3,6 +3,7 @@ import type { User } from "@firebase/auth";
 import { ApiError, apiResponseError, deliveryListPath, type Delivery, type DeliveryStatus } from "./delivery-contract";
 import { withTimeout } from "./timeout";
 import { documentFields, type StandaloneFields } from "./standalone-receipt";
+import type { components } from "./api-schema";
 
 export type { Delivery, DeliveryStatus } from "./delivery-contract";
 
@@ -42,6 +43,14 @@ export function listDeliveries(user: User, cursor: string | null, signal?: Abort
 
 export function getDelivery(user: User, id: string, signal?: AbortSignal) {
   return request<Delivery>(user, `/deliveries/${encodeURIComponent(id)}`, { signal });
+}
+
+export type AccountDeletion = components["schemas"]["AccountDeletion"];
+
+export function accountDeletion(user: User, confirm = false) {
+  return request<AccountDeletion | null>(user, "/conta/exclusao", confirm ? {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirmar: true }),
+  } : undefined);
 }
 
 export function sendProof(user: User, attempt: {

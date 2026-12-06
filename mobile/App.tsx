@@ -7,6 +7,7 @@ import { onAuthStateChanged, signOut, type Auth, type User } from "@firebase/aut
 import { getMobileAuth } from "./src/session";
 import type { Delivery } from "./src/api";
 import DriverHeader from "./src/components/DriverHeader";
+import AccountPrivacy from "./src/components/AccountPrivacy";
 import { activeDriverTab, backFromDriverScreen, type DriverScreen, type DriverTab } from "./src/driver-navigation";
 import LoginScreen from "./src/screens/LoginScreen";
 import OverviewScreen from "./src/screens/OverviewScreen";
@@ -35,6 +36,7 @@ function Session() {
   const [account, setAccount] = useState<Account>({ kind: "loading" });
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
+  const [privacy, setPrivacy] = useState(false);
 
   useEffect(() => {
     let stop: (() => void) | undefined;
@@ -100,6 +102,10 @@ function Session() {
     <View style={ui.center}>
       <Logo /><ErrorBox>{account.reason}</ErrorBox>
       {error ? <ErrorBox>{error}</ErrorBox> : null}
+      {auth.currentUser && <>
+        <Button label="Conta e privacidade" secondary onPress={() => setPrivacy(true)} />
+        <AccountPrivacy user={auth.currentUser} visible={privacy} close={() => setPrivacy(false)} />
+      </>}
       <Button label="Sair" onPress={() => void leave()} />
     </View>
   );
@@ -112,6 +118,7 @@ function DriverApp({ user, tenantId, onSignOut, error }: { user: User; tenantId:
   const [screen, setScreen] = useState<DriverScreen>({ kind: "overview" });
   const [notice, setNotice] = useState("");
   const [created, setCreated] = useState<Delivery>();
+  const [privacy, setPrivacy] = useState(false);
   const [eligibleStatus, setEligibleStatus] = useState<"PENDENTE" | "REJEITADO">("PENDENTE");
   const capturing = screen.kind === "proof" || screen.kind === "standalone";
 
@@ -126,7 +133,9 @@ function DriverApp({ user, tenantId, onSignOut, error }: { user: User; tenantId:
 
   return (
     <>
-      <DriverHeader active={activeDriverTab(screen)} locked={capturing} email={user.email ?? ""} onSignOut={onSignOut} onSelect={navigate} />
+      <DriverHeader active={activeDriverTab(screen)} locked={capturing} email={user.email ?? ""} onSignOut={onSignOut}
+        onSelect={navigate} onAccount={() => setPrivacy(true)} />
+      <AccountPrivacy user={user} visible={privacy} close={() => setPrivacy(false)} />
       {error ? <ErrorBox>{error}</ErrorBox> : null}
       {screen.kind === "overview" ? (
         <OverviewScreen user={user} onNavigate={navigate} onOpen={delivery => setScreen({ kind: "detail", delivery, from: "overview" })} />
