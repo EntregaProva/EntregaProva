@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, isTransientProofError, mensagemDoErro } from "../api/client.ts";
 import type { RoleSession } from "../auth/roleSession.ts";
+import { signalFeedback } from "../accessibility.ts";
 import {
   claimProof, proofScope, readQueue, recoverLegacyProofs, removeFailedProof, resumeQueue, settleProof,
   type ProofOutcome, type QueuedProof,
@@ -107,7 +108,13 @@ export function useProofQueue(session: RoleSession | null) {
                 } : { sent: false, failure: message, nextAttemptAt: 0 };
               }
               const settled = await settleProof(account, proof.deliveryId, owner, outcome);
-              if (settled) tellTabs(resolution);
+              if (settled) {
+                tellTabs(resolution);
+                if (!disposed) {
+                  if (outcome.sent) signalFeedback("sent");
+                  else if (outcome.failure) signalFeedback("error");
+                }
+              }
               if (!disposed) show({ entries: await readQueue(account), ...(settled && resolution ? { resolution } : {}) });
             } finally {
               inFlight = undefined;

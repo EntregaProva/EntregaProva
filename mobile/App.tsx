@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { BackHandler, Platform, View } from "react-native";
+import { Alert, BackHandler, Platform, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { useFonts, Poppins_400Regular, Poppins_600SemiBold, Poppins_700Bold } from "@expo-google-fonts/poppins";
@@ -14,8 +14,9 @@ import DeliveriesScreen, { DeliveryDetail } from "./src/screens/DeliveriesScreen
 import CaptureScreen from "./src/screens/CaptureScreen";
 import CaptureHomeScreen from "./src/screens/CaptureHomeScreen";
 import { Button, ErrorBox, Loading, Logo, ui } from "./src/ui";
+import { clearCaptureDrafts, countCaptureDrafts } from "./src/capture-drafts";
 
-type Account = { kind: "loading" } | { kind: "signedOut" } | { kind: "driver"; user: User } | { kind: "blocked"; reason: string };
+type Account = { kind: "loading" } | { kind: "signedOut" } | { kind: "driver"; user: User; tenantId: string } | { kind: "blocked"; reason: string };
 
 export default function App() {
   const [fontsLoaded, fontError] = useFonts({ Poppins_400Regular, Poppins_600SemiBold, Poppins_700Bold });
@@ -46,10 +47,15 @@ function Session() {
         const current = ++generation;
         if (!user) { setAccount({ kind: "signedOut" }); return; }
         setAccount({ kind: "loading" });
-        void user.getIdTokenResult(true).then(({ claims }) => {
+        void user.getIdTokenResult(true).catch((cause: unknown) => {
+          if (cause && typeof cause === "object" && "code" in cause && cause.code === "auth/network-request-failed") {
+            return user.getIdTokenResult();
+          }
+          throw cause;
+        }).then(({ claims }) => {
           if (!active || current !== generation) return;
           setAccount(claims.role === "driver" && typeof claims.tenantId === "string" && claims.tenantId
-            ? { kind: "driver", user }
+            ? { kind: "driver", user, tenantId: claims.tenantId }
             : { kind: "blocked", reason: "Entre com uma conta de motorista vinculada a uma empresa. Use o site para concluir o primeiro acesso." });
         }).catch(() => {
           if (active && current === generation) setAccount({ kind: "blocked", reason: "Não foi possível verificar sua sessão. Saia e entre novamente." });
@@ -68,22 +74,41 @@ function Session() {
   if (!auth || account.kind === "loading") return <Loading label="Verificando sessão..." />;
   if (account.kind === "signedOut") return <LoginScreen auth={auth} />;
 
-  const leave = () => {
+  const leave = async () => {
     setError("");
-    void signOut(auth).catch(() => setError("Não foi possível sair da conta. Tente novamente."));
+    const scope = account.kind === "driver" ? { uid: account.user.uid, tenantId: account.tenantId } : null;
+    try {
+      const count = scope ? countCaptureDrafts(scope) : 0;
+      const confirm = () => {
+        if (!count) return Promise.resolve(true);
+        const message = `Canhotos pendentes no aparelho: ${count}. Ao sair, essas fotos serão apagadas.`;
+        return new Promise<boolean>(resolve => {
+          Alert.alert("Sair da conta?", message, [
+            { text: "Voltar", style: "cancel", onPress: () => resolve(false) },
+            { text: "Sair e apagar", style: "destructive", onPress: () => resolve(true) },
+          ], { cancelable: true, onDismiss: () => resolve(false) });
+        });
+      };
+      if (!await confirm()) return;
+      if (scope) clearCaptureDrafts(scope);
+      await signOut(auth);
+    } catch {
+      setError("Não foi possível concluir a saída e limpar os canhotos. Tente novamente.");
+    }
   };
   if (account.kind === "blocked") return (
     <View style={ui.center}>
       <Logo /><ErrorBox>{account.reason}</ErrorBox>
       {error ? <ErrorBox>{error}</ErrorBox> : null}
-      <Button label="Sair" onPress={leave} />
+      <Button label="Sair" onPress={() => void leave()} />
     </View>
   );
 
-  return <DriverApp key={account.user.uid} user={account.user} onSignOut={leave} error={error} />;
+  return <DriverApp key={`${account.user.uid}:${account.tenantId}`} user={account.user}
+    tenantId={account.tenantId} onSignOut={() => void leave()} error={error} />;
 }
 
-function DriverApp({ user, onSignOut, error }: { user: User; onSignOut: () => void; error: string }) {
+function DriverApp({ user, tenantId, onSignOut, error }: { user: User; tenantId: string; onSignOut: () => void; error: string }) {
   const [screen, setScreen] = useState<DriverScreen>({ kind: "overview" });
   const [notice, setNotice] = useState("");
   const [created, setCreated] = useState<Delivery>();
@@ -120,7 +145,7 @@ function DriverApp({ user, onSignOut, error }: { user: User; onSignOut: () => vo
         <DeliveryDetail key={screen.delivery.id} initial={screen.delivery} user={user} onBack={back}
           onCapture={delivery => setScreen({ ...screen, kind: "proof", delivery })} />
       ) : (
-        <CaptureScreen user={user} delivery={screen.kind === "proof" ? screen.delivery : undefined} onBack={back} onComplete={created => {
+        <CaptureScreen user={user} tenantId={tenantId} delivery={screen.kind === "proof" ? screen.delivery : undefined} onBack={back} onComplete={created => {
           setCreated(created);
           setNotice("Comprovante enviado. A entrega aguarda conferência.");
           setScreen({ kind: "deliveries" });

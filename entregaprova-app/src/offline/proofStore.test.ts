@@ -2,8 +2,8 @@ import "fake-indexeddb/auto";
 import { beforeEach, expect, it } from "vitest";
 import type { RoleSession } from "../auth/roleSession.ts";
 import {
-  claimProof, enqueueProof, findCachedDelivery, readDeliveryPage, readDraft, readQueue,
-  recoverLegacyProofs, removeFailedProof, resumeQueue, saveDeliveryPage, saveDraft, settleProof,
+  claimProof, clearOfflineSession, countOfflineProofs, enqueueProof, findCachedDelivery, readDeliveryPage, readDraft, readQueue,
+  recoverLegacyProofs, removeFailedProof, resumeQueue, saveDeliveryPage, saveDraft, setOfflineExit, settleProof,
 } from "./proofStore.ts";
 
 let driver: RoleSession;
@@ -17,6 +17,27 @@ beforeEach(() => {
 
 const upload = () => ({
   deliveryId, invoiceNumber: "19", idempotencyKey: "mesma-chave", photo, receiverName: "Ana", capturedAt: "2026-10-31T12:00:00Z",
+});
+
+it("limpa os dados locais do escopo e bloqueia gravações durante a saída", async () => {
+  const admin = { ...driver, role: "admin" as const };
+  const other = { ...driver, uid: "outra-sessao" };
+  await enqueueProof(driver, upload());
+  await enqueueProof(other, upload());
+  await saveDraft(driver, { ...upload(), deliveryId: "rascunho", fileName: photo.name });
+  await saveDeliveryPage(admin, "PENDENTE", null, { items: [], nextCursor: null });
+  await expect(countOfflineProofs(driver)).resolves.toBe(2);
+  setOfflineExit(driver, true);
+  try {
+    await clearOfflineSession(driver);
+    await saveDraft(driver, { ...upload(), deliveryId: "atrasado", fileName: photo.name });
+    await expect(enqueueProof(driver, upload())).resolves.toBe(false);
+    await expect(readDeliveryPage(admin, "PENDENTE", null)).resolves.toBeUndefined();
+    await expect(countOfflineProofs(driver)).resolves.toBe(0);
+    await expect(countOfflineProofs(other)).resolves.toBe(1);
+  } finally {
+    setOfflineExit(driver, false);
+  }
 });
 
 it("persiste a foto e tira o rascunho somente quando a fila assume o envio", async () => {

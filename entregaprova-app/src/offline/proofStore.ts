@@ -1,5 +1,5 @@
 import type { Delivery, DeliveryStatus } from "../api/deliveries.ts";
-import type { RoleSession } from "../auth/roleSession.ts";
+import type { AppRole, RoleSession } from "../auth/roleSession.ts";
 
 type Store = "pages" | "drafts" | "queue";
 type Page = { items: Delivery[]; nextCursor: string | null };
@@ -47,6 +47,33 @@ interface StoredPage extends Page {
 const LEASE_MS = 120_000;
 
 export const proofScope = ({ uid, tenantId }: RoleSession) => JSON.stringify([uid, tenantId]);
+const exitKey = "entregaprova:offline-exit";
+const exiting = new Set<string>();
+
+export function setOfflineExit(session: RoleSession, active: boolean) {
+  const scope = proofScope(session);
+  if (active) exiting.add(scope);
+  else exiting.delete(scope);
+  if (typeof localStorage === "undefined") return;
+  try {
+    if (active) localStorage.setItem(exitKey, JSON.stringify({ scope, until: Date.now() + 60_000 }));
+    else if (readOfflineExit()?.scope === scope) localStorage.removeItem(exitKey);
+  } catch {
+    // A instância atual continua protegida se localStorage estiver bloqueado.
+  }
+}
+
+function readOfflineExit(): { scope: string; until: number } | null {
+  try { return typeof localStorage === "undefined" ? null : JSON.parse(localStorage.getItem(exitKey) ?? "null"); }
+  catch { return null; }
+}
+
+function offlineExitActive(session: RoleSession) {
+  const scope = proofScope(session);
+  if (exiting.has(scope)) return true;
+  const remote = readOfflineExit();
+  return remote?.scope === scope && remote.until > Date.now();
+}
 
 let connection: Promise<IDBDatabase> | undefined;
 
@@ -93,6 +120,7 @@ async function transaction<T>(stores: Store[], mode: IDBTransactionMode, task: (
 }
 
 const pageScope = (session: RoleSession) => JSON.stringify([session.uid, session.tenantId, session.role]);
+const roles: AppRole[] = ["admin", "operator", "driver", "financeiro"];
 const pageKey = (session: RoleSession, status: DeliveryStatus, cursor: string | null) =>
   JSON.stringify([pageScope(session), status, cursor]);
 
@@ -100,7 +128,33 @@ export async function saveDeliveryPage(session: RoleSession, status: DeliverySta
   const items = page.items.map(({ id, invoiceNumber, accessKey, recipient, status, createdAt, rejectionReason }) =>
     ({ id, invoiceNumber, accessKey, recipient, status, createdAt, rejectionReason }));
   const stored: StoredPage = { key: pageKey(session, status, cursor), scope: pageScope(session), updatedAt: Date.now(), items, nextCursor: page.nextCursor };
-  await transaction(["pages"], "readwrite", async (tx) => { await result(tx.objectStore("pages").put(stored)); });
+  await transaction(["pages"], "readwrite", async (tx) => {
+    if (!offlineExitActive(session)) await result(tx.objectStore("pages").put(stored));
+  });
+}
+
+export function countOfflineProofs(session: RoleSession) {
+  return transaction(["drafts", "queue"], "readonly", async (tx) => {
+    const scope = proofScope(session);
+    const [drafts, queued] = await Promise.all(["drafts", "queue"].map(store =>
+      result(tx.objectStore(store).index("scope").count(scope))));
+    return drafts + queued;
+  });
+}
+
+export function clearOfflineSession(session: RoleSession) {
+  return transaction(["drafts", "queue", "pages"], "readwrite", async tx => {
+    const removeScope = async (name: Store, scope: string) => {
+      const store = tx.objectStore(name);
+      const keys = await result(store.index("scope").getAllKeys(scope));
+      await Promise.all(keys.map(key => result(store.delete(key))));
+    };
+    await Promise.all([
+      removeScope("drafts", proofScope(session)),
+      removeScope("queue", proofScope(session)),
+      ...roles.map(role => removeScope("pages", pageScope({ ...session, role }))),
+    ]);
+  });
 }
 
 export function readDeliveryPage(session: RoleSession, status: DeliveryStatus, cursor: string | null) {
@@ -122,6 +176,7 @@ export function readDraft(session: RoleSession, deliveryId: string) {
 export async function saveDraft(session: RoleSession, draft: ProofDraft) {
   const scope = proofScope(session);
   await transaction(["drafts", "queue"], "readwrite", async (tx) => {
+    if (offlineExitActive(session)) return;
     const drafts = tx.objectStore("drafts");
     const key = [scope, draft.deliveryId];
     if (await result(tx.objectStore("queue").getKey(key))) return;
@@ -149,6 +204,7 @@ export function enqueueProof(session: RoleSession, input: {
     ...input, scope, fileName: input.photo.name, createdAt: Date.now(), attempts: 0, nextAttemptAt: 0, paused: false,
   };
   return transaction(["drafts", "queue"], "readwrite", async (tx) => {
+    if (offlineExitActive(session)) return false;
     const queue = tx.objectStore("queue");
     const key = [scope, input.deliveryId];
     if (await result(queue.getKey(key))) return false;
@@ -160,6 +216,7 @@ export function enqueueProof(session: RoleSession, input: {
 
 export function claimProof(session: RoleSession, owner: string, now = Date.now()) {
   return transaction(["queue"], "readwrite", async (tx) => {
+    if (offlineExitActive(session)) return undefined;
     const queue = tx.objectStore("queue");
     const items = await result<StoredProof[]>(queue.index("scope").getAll(proofScope(session)));
     if (items.some(({ lease }) => lease && lease.until > now)) return undefined;
