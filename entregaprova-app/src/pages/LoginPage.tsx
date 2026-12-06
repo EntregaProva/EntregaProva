@@ -190,7 +190,7 @@ function LandingPage() {
         </section>
       </main>
 
-      <footer className="lp-footer"><div className="lp-wrap lp-footerinner"><img src="/logo-entregaprova.png" alt="EntregaProva" /><span>© 2026 EntregaProva · Controle de entregas e comprovantes</span><a href="#inicio">Voltar ao início</a></div></footer>
+      <footer className="lp-footer"><div className="lp-wrap lp-footerinner"><img src="/logo-entregaprova.png" alt="EntregaProva" /><span>© 2026 EntregaProva · Controle de entregas e comprovantes</span><a href="/conta.html">Privacidade e suporte</a><a href="#inicio">Voltar ao início</a></div></footer>
 
       <dialog ref={loginDialog} className="lp-modal" aria-labelledby="lp-login-title"
         onClose={() => setLoginAberto(false)}

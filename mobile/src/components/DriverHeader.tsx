@@ -38,9 +38,9 @@ function ApiStatus() {
   </View>;
 }
 
-export default function DriverHeader({ email, active, locked, onSelect, onSignOut }: {
+export default function DriverHeader({ email, active, locked, onSelect, onSignOut, onAccount }: {
   email: string; active: DriverTab; locked: boolean;
-  onSelect: (tab: DriverTab) => void; onSignOut: () => void;
+  onSelect: (tab: DriverTab) => void; onSignOut: () => void; onAccount: () => void;
 }) {
   return (
     <View style={styles.shell}>
@@ -48,7 +48,10 @@ export default function DriverHeader({ email, active, locked, onSelect, onSignOu
         <Logo compact />
         <View style={styles.account}>
           <ApiStatus />
-          <View style={styles.avatar}><Text style={ui.label}>{email.slice(0, 2).toUpperCase() || "?"}</Text></View>
+          {!locked && <Pressable accessibilityRole="button" accessibilityLabel="Conta e privacidade"
+            style={styles.signOut} onPress={onAccount}>
+            <View style={styles.avatar}><Text style={ui.label}>{email.slice(0, 2).toUpperCase() || "?"}</Text></View>
+          </Pressable>}
           {!locked ? <Pressable accessibilityRole="button" onPress={onSignOut} style={styles.signOut}>
             <Text style={ui.label}>Sair</Text>
           </Pressable> : null}

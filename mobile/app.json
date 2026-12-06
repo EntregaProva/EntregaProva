@@ -5,11 +5,40 @@
     "owner": "joaovpsantoss-team",
     "version": "0.1.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
     "scheme": "entregaprova",
     "android": {
-      "package": "com.entregaprova.mobile"
+      "package": "com.entregaprova.mobile",
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "ios": {
+      "bundleIdentifier": "com.entregaprova.mobile",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "Escolha uma foto do canhoto para comprovar a entrega."
+      },
+      "privacyManifests": {
+        "NSPrivacyTracking": false,
+        "NSPrivacyTrackingDomains": [],
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp",
+            "NSPrivacyAccessedAPITypeReasons": ["C617.1"]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]
+          }
+        ]
+      }
     },
     "extra": {
       "eas": {
@@ -20,12 +49,19 @@
       [
         "expo-camera",
         {
+          "cameraPermission": "Fotografe o canhoto e leia a chave da nota fiscal para comprovar a entrega.",
           "recordAudioAndroid": false
         }
       ],
       "./plugins/withShortAndroidObjectPaths.cjs",
+      "./plugins/withReleaseTransport.cjs",
+      ["expo-image-picker", {
+        "photosPermission": "Escolha uma foto do canhoto para comprovar a entrega.",
+        "microphonePermission": false
+      }],
       "expo-font",
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-secure-store"
     ]
   }
 }

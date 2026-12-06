@@ -1,15 +1,41 @@
 {
   "cli": {
-    "appVersionSource": "local"
+    "appVersionSource": "remote"
   },
   "build": {
     "preview": {
       "distribution": "internal",
       "environment": "preview",
+      "autoIncrement": true,
+      "env": { "ENTREGAPROVA_CHANNEL": "pilot" },
       "android": {
         "buildType": "apk",
         "image": "sdk-58"
       }
+    },
+    "play": {
+      "distribution": "store",
+      "environment": "production",
+      "autoIncrement": true,
+      "env": { "ENTREGAPROVA_CHANNEL": "store" },
+      "android": {
+        "buildType": "app-bundle",
+        "image": "sdk-58"
+      }
+    },
+    "appstore-preview": {
+      "distribution": "store",
+      "environment": "preview",
+      "autoIncrement": true,
+      "env": { "ENTREGAPROVA_CHANNEL": "pilot" },
+      "ios": { "image": "sdk-58" }
+    },
+    "appstore": {
+      "distribution": "store",
+      "environment": "production",
+      "autoIncrement": true,
+      "env": { "ENTREGAPROVA_CHANNEL": "store" },
+      "ios": { "image": "sdk-58" }
     }
   }
 }

@@ -42,6 +42,11 @@ const PROTECTED_ROUTES: Record<string, Role[]> = {
   "PATCH /api/v1/deliveries/:id/check": ["admin", "operator"],
 };
 
+const IDENTITY_ROUTES = [
+  "GET /api/v1/conta/exclusao",
+  "POST /api/v1/conta/exclusao",
+];
+
 type RouterLayer = {
   name?: string;
   route?: { path: string | string[]; methods: Record<string, boolean> };
@@ -102,7 +107,7 @@ describe("CT-AUTHZ-ROTAS: inventário de autorização das rotas", () => {
 
   it("CT-AUTHZ-01: toda rota registrada está na matriz e nenhuma rota obsoleta sobrou", () => {
     const registered = getAppRoutes(ctx.app);
-    const documented = new Set([...Object.keys(PUBLIC_ROUTES), ...protectedRoutes]);
+    const documented = new Set([...Object.keys(PUBLIC_ROUTES), ...protectedRoutes, ...IDENTITY_ROUTES]);
 
     const undocumented = registered.filter((route) => !documented.has(route));
     const stale = [...documented].filter((route) => !registered.includes(route));
@@ -113,21 +118,21 @@ describe("CT-AUTHZ-ROTAS: inventário de autorização das rotas", () => {
   });
 
   it("CT-AUTHZ-02: rota protegida sem token devolve 401", async () => {
-    await verifyAll(protectedRoutes, async (route) => {
+    await verifyAll([...protectedRoutes, ...IDENTITY_ROUTES], async (route) => {
       const res = await requestRoute(ctx.app, route);
       expect(res.status, route).toBe(401);
     });
   });
 
   it("CT-AUTHZ-03: rota protegida com token inválido devolve 401", async () => {
-    await verifyAll(protectedRoutes, async (route) => {
+    await verifyAll([...protectedRoutes, ...IDENTITY_ROUTES], async (route) => {
       const res = await requestRoute(ctx.app, route, "token-inexistente");
       expect(res.status, route).toBe(401);
     });
   });
 
   it("rota protegida com token vencido devolve 401", async () => {
-    await verifyAll(protectedRoutes, async (route) => {
+    await verifyAll([...protectedRoutes, ...IDENTITY_ROUTES], async (route) => {
       vi.mocked(ctx.deps.auth.verifyIdToken)
         .mockRejectedValueOnce(Object.assign(new Error("Token expirado"), { code: "auth/id-token-expired" }));
       expect((await requestRoute(ctx.app, route, "token-expirado")).status, route).toBe(401);

@@ -60,7 +60,7 @@ Abra a página da build ao terminar e baixe o APK para instalar no Android. A as
 
 Para disparar pelo GitHub, publique a branch e abra [o painel do projeto Expo](https://expo.dev/accounts/joaovpsantoss-team/projects/entregaprova). Em **Build from GitHub**, selecione a branch ou commit, a plataforma **Android** e o perfil **preview**. A integração aponta para `mobile/`. Confira o commit e o perfil na página da build antes de baixar o APK.
 
-O perfil usa o ambiente `preview` do EAS. Para testar envios em homologação, configure nesse ambiente `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_FIREBASE_PROJECT_ID` e `EXPO_PUBLIC_FIREBASE_API_KEY` com a configuração pública de homologação. Na ausência dessas variáveis, valem os padrões públicos do EntregaProva. Use uma conta e uma entrega fictícias no ambiente de homologação para validar o upload.
+O perfil usa o ambiente `preview` do EAS. Configure nesse ambiente `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_FIREBASE_PROJECT_ID` e `EXPO_PUBLIC_FIREBASE_API_KEY` com a configuração pública exclusiva de homologação. A build do piloto exige esses valores, usa o identificador `com.entregaprova.mobile.pilot` e pode coexistir com a versão de loja. Use uma conta e uma entrega fictícias para validar o upload. Veja os [critérios de distribuição](./DISTRIBUICAO.md).
 
 ## Teste com Firebase Emulator
 

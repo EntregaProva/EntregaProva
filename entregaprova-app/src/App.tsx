@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import AuthProvider from "./auth/AuthProvider.tsx";
 import { useAuth } from "./auth/useAuth.ts";
+import AccountPrivacy from "./components/AccountPrivacy.tsx";
 import ProofQueueStatus from "./components/ProofQueueStatus.tsx";
 import PwaUpdate from "./components/PwaUpdate.tsx";
 import Sidebar from "./components/Sidebar.tsx";
@@ -85,13 +86,14 @@ function Shell() {
           {view === "pendencias" && session && <PendingDeliveriesPage key={proofScope(session)} refreshSignal={queue.resolution} />}
           {view === "pacotes" && session && <ProofPackagesPage key={proofScope(session)} scope={proofScope(session)} />}
           {view === "usuarios" && <RegisterUserPage />}
-          <footer>© 2026 EntregaProva · Da entrega à comprovação, sem perder o controle.</footer>
+          <footer><AccountPrivacy key={user.uid} user={user} /> <a href="/conta.html">Privacidade e suporte</a></footer>
         </main>
       </>
     );
   }
 
-  return <>{content}{logoutIssue && (authIssue || !role) &&
+  return <>{content}{user && !loading && (authIssue || !role) &&
+    <div className="form-actions"><AccountPrivacy key={user.uid} user={user} /></div>}{logoutIssue && (authIssue || !role) &&
     <div className="alert error" role="alert">{logoutIssue}</div>}<PwaUpdate confirmLeave={confirmLeave} /></>;
 }
 

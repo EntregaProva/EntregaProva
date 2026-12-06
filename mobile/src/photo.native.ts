@@ -42,6 +42,6 @@ export async function preparePhoto(uri: string, width: number, height: number) {
 }
 
 export async function readReceipt(uri: string) {
-  if (!ocr) throw new Error("Leitura disponível na build Android.");
+  if (!ocr) throw new Error("A leitura está indisponível nesta versão do aplicativo.");
   return receiptSuggestions(await ocr.recognizeText(uri));
 }
