@@ -1,6 +1,6 @@
 import { apiFetch, apiUrl } from "./client.ts";
 
-export type SummaryFormat = "JSON" | "CSV";
+export type SummaryFormat = "JSON" | "CSV" | "PDF";
 const PATH = "/pacotes-comprovacao";
 export const PACKAGE_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 

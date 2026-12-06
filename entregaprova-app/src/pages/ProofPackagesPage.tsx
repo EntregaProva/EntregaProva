@@ -171,6 +171,7 @@ export default function ProofPackagesPage({ scope }: { scope: string }) {
             <select value={format} disabled={creating} onChange={(event) => setFormat(event.target.value as SummaryFormat)}>
               <option value="JSON">JSON</option>
               <option value="CSV">CSV</option>
+              <option value="PDF">PDF</option>
             </select>
           </label>
         </div>

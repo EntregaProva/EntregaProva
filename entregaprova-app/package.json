@@ -21,6 +21,7 @@
     "@grpc/grpc-js": "^1.14.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@eslint/js": "^9.17.0",
     "@playwright/test": "1.65.2",
     "@tailwindcss/vite": "^4.0.0",

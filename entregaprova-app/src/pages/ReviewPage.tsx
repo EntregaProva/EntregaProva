@@ -93,6 +93,7 @@ function ReviewDetails({ id, onNavigate, saving, setSaving, refreshQueue, onRevi
   const [actionError, setActionError] = useState<string | null>(null);
   const [photoState, setPhotoState] = useState<"loading" | "loaded" | "error">("loading");
   const [expiredAt, setExpiredAt] = useState<string>();
+  const [reviewedPdfUrl, setReviewedPdfUrl] = useState<string>();
   const proof = item?.proof;
   const expiresAt = proof?.expiresAt;
   const expiry = expiresAt ? Date.parse(expiresAt) : NaN;
@@ -121,7 +122,8 @@ function ReviewDetails({ id, onNavigate, saving, setSaving, refreshQueue, onRevi
   const temporaryError = Boolean(error) || status === "STORAGE_INDISPONIVEL" ||
     (status === "DISPONIVEL" && (!proof?.photoUrl || photoState === "error"));
   const photoUrl = !loading && !expired && !temporaryError && status === "DISPONIVEL" ? proof?.photoUrl : undefined;
-  const canApprove = Boolean(photoUrl) && photoState === "loaded";
+  const isPdf = proof?.mime === "application/pdf";
+  const canApprove = Boolean(photoUrl) && (isPdf ? reviewedPdfUrl === photoUrl : photoState === "loaded");
 
   const decide = async (decision: ReviewDecision) => {
     if (saving || (decision === "approved" && (!canApprove || expiry <= Date.now()))) return;
@@ -163,9 +165,13 @@ function ReviewDetails({ id, onNavigate, saving, setSaving, refreshQueue, onRevi
       </article>
       <article className="review-side">
         <h2>Foto do comprovante</h2>
-        {photoUrl && <img className="review-photo" src={photoUrl} alt={`Comprovante da NF-e ${item.invoiceNumber}`}
-          onLoad={() => setPhotoState("loaded")} onError={() => setPhotoState("error")} />}
-        {(loading || (photoUrl && photoState === "loading")) && <p className="hint" role="status">Carregando a foto…</p>}
+        {photoUrl && (isPdf ? <>
+          <a href={photoUrl} target="_blank" rel="noopener noreferrer" className="button secondary">Abrir comprovante em PDF</a>
+          <p><label><input type="checkbox" checked={reviewedPdfUrl === photoUrl}
+            onChange={event => setReviewedPdfUrl(event.target.checked ? photoUrl : undefined)} /> Conferi o comprovante em PDF</label></p>
+        </> : <img className="review-photo" src={photoUrl} alt={`Comprovante da NF-e ${item.invoiceNumber}`}
+          onLoad={() => setPhotoState("loaded")} onError={() => setPhotoState("error")} />)}
+        {(loading || (photoUrl && !isPdf && photoState === "loading")) && <p className="hint" role="status">Carregando a foto…</p>}
         {photoUrl && expiresAt && <p className="hint">Link temporário válido até {formatarDataHora(expiresAt)}.</p>}
         {!loading && !photoUrl && (
           <div className="form-actions">

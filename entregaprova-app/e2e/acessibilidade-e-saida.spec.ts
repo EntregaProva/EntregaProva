@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 
 test("aplica aparência e permite desistir antes de apagar rascunhos na saída", async ({ page, context }) => {
   await page.goto("/");
@@ -15,6 +16,9 @@ test("aplica aparência e permite desistir antes de apagar rascunhos na saída",
   await settings.getByLabel("Aparência").selectOption("contrast");
   await settings.getByLabel("Tamanho do texto").selectOption("extra");
   await expect(page.locator("html")).toHaveAttribute("data-appearance", "contrast");
+  const audit = await new AxeBuilder({ page }).include(".accessibility-settings")
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(audit.violations).toEqual([]);
   await settings.getByRole("button", { name: "Fechar" }).click();
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-font-size", "extra");

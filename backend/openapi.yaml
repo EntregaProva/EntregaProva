@@ -224,6 +224,8 @@ components:
         recebedorNome: { type: string }
         dataHoraEntrega: { type: string, format: date-time }
         enviadoEm: { type: string, format: date-time }
+        sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+        tipoArquivo: { enum: [image/jpeg, image/png, image/webp, application/pdf] }
     DeliveryWire:
       type: object
       required: [id, status]

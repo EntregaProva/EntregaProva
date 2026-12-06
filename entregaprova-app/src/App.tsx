@@ -23,6 +23,13 @@ import { useAppRoute, type Navigate } from "./routing.ts";
 import { TITULO, VIEWS_BY_ROLE, type View } from "./views.ts";
 import "./components/AppShell.css";
 
+const help = {
+  admin: "Cadastre os usuários da operação e importe as notas. Confira as entregas e consulte as pendências.",
+  operator: "Importe uma NF-e, escolha o motorista e use a fila de conferência quando o canhoto chegar.",
+  driver: "Abra Capturar, escolha a entrega, fotografe o canhoto e confirme o envio. Se estiver sem conexão, acompanhe a fila.",
+  financeiro: "Use Pendências para acompanhar os valores e Pacotes para exportar entregas já conferidas.",
+};
+
 function Shell() {
   const { user, role, session, authIssue, loading, logoutIssue, signOut } = useAuth();
   const captureSession = role === "driver" || role === "admin" ? session : null;
@@ -86,7 +93,14 @@ function Shell() {
           {view === "pendencias" && session && <PendingDeliveriesPage key={proofScope(session)} refreshSignal={queue.resolution} />}
           {view === "pacotes" && session && <ProofPackagesPage key={proofScope(session)} scope={proofScope(session)} />}
           {view === "usuarios" && <RegisterUserPage />}
-          <footer><AccountPrivacy key={user.uid} user={user} /> <a href="/conta.html">Privacidade e suporte</a></footer>
+          <footer>
+            <details className="workflow-help">
+              <summary>Como usar o painel</summary>
+              <p>{help[role]}</p>
+              <a href="/conta.html#suporte">Obter suporte</a>
+            </details>
+            <AccountPrivacy key={user.uid} user={user} /> <a href="/conta.html">Privacidade e suporte</a>
+          </footer>
         </main>
       </>
     );

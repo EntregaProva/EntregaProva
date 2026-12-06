@@ -37,9 +37,14 @@ export default function DeliveryDetailsPage({ id, onNavigate, refreshSignal }: {
             <div><dt>Destinatário</dt><dd>{item.recipient}</dd></div>
             <div><dt>Chave de acesso</dt><dd>{item.accessKey}</dd></div>
             <div><dt>Importada em</dt><dd>{formatarDataHora(item.createdAt)}</dd></div>
+            {item.proof?.sha256 && <div><dt>SHA-256 do comprovante</dt><dd><code>{item.proof.sha256}</code></dd></div>}
           </dl>
           {item.rejectionReason && <div className="alert error"><strong>Motivo da rejeição</strong><p>{item.rejectionReason}</p></div>}
-          {item.proof?.photoUrl && (photoFailed ? (
+          {item.proof?.photoUrl && (item.proof.mime === "application/pdf" ? (
+            <a className="button secondary" href={item.proof.photoUrl} target="_blank" rel="noopener noreferrer">
+              Abrir comprovante em PDF
+            </a>
+          ) : photoFailed ? (
             <StateMessage kind="error" message="Não foi possível abrir a foto do comprovante." onRetry={() => {
               setPhotoFailed(false);
               reload();

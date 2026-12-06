@@ -49,8 +49,53 @@ describe.skipIf(!emulatorsReady)("Integração real Auth + Firestore + Storage e
     expect((await attach(standalone().field("identificacaoDocumento", "Outro documento"))).status).toBe(409);
     const detail = await request(f.app).get(path).auth(f.tokens.driver, { type: "bearer" });
     expect(detail.body).toMatchObject({ id, destinatario: "Cliente sintético", status: "CONFERIDO" });
+    const sha256 = createHash("sha256").update(jpeg).digest("hex");
+    expect(detail.body.comprovante).toMatchObject({ sha256, tipoArquivo: "image/jpeg" });
+    const events = await f.db.collection(`tenants/${f.tenant}/deliveries/${id}/eventosComprovante`).get();
+    expect(events.docs.map(doc => doc.data())).toEqual(expect.arrayContaining([
+      expect.objectContaining({ acao: "CAPTURADO", sha256, registradoEm: expect.any(Timestamp) }),
+      expect.objectContaining({ acao: "APROVADO", sha256, registradoEm: expect.any(Timestamp) }),
+    ]));
+    expect(events.size).toBe(2);
     expect(JSON.stringify(detail.body)).not.toContain("arquivoPath");
     expect((await f.storage.bucket().getFiles({ prefix: `tenants/${f.tenant}/deliveries/${id}/` }))[0]).toHaveLength(1);
+  }, 30_000);
+
+  it("simula e conclui a solicitação sintética com revogação e limpeza do perfil", async () => {
+    const uid = `deletavel-${crypto.randomUUID()}`;
+    const email = `${uid}@example.test`;
+    const accountId = createHash("sha256").update(uid).digest("hex");
+    const profile = f.db.doc(`cadastrosPublicos/cadastro-${accountId}`);
+    const deletion = f.db.doc(`solicitacoesExclusaoConta/${accountId}`);
+    const cli = async (protocol: string, apply = false) => {
+      const args = ["scripts/process-account-deletion.mjs", "--projeto=demo-entregaprova", `--protocolo=${protocol}`];
+      if (apply) args.push("--apply");
+      const { stdout } = await promisify(execFile)(process.execPath, args, {
+        env: { ...process.env, FIREBASE_PROJECT_ID: "demo-entregaprova", ACCOUNT_DELETION_APPROVAL_REFERENCE: "fixture.test" },
+      });
+      return JSON.parse(stdout);
+    };
+    try {
+      await f.auth.createUser({ uid, email, password: "Teste@123" });
+      await profile.create({ uid, tipo: "cpf" });
+      const login = await fetch(`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=emulator-key`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password: "Teste@123", returnSecureToken: true }),
+      });
+      const { idToken } = await login.json() as { idToken: string };
+      const account = "/api/v1/conta/exclusao";
+      const requested = await request(f.app).post(account).auth(idToken, { type: "bearer" }).send({ confirmar: true });
+      expect(requested.status).toBe(202);
+      expect(await cli(requested.body.protocolo)).toMatchObject({ status: "RECEBIDA", modo: "simular" });
+      expect((await profile.get()).exists).toBe(true);
+      expect(await cli(requested.body.protocolo, true)).toMatchObject({ status: "CONCLUIDA" });
+      expect(await cli(requested.body.protocolo, true)).toMatchObject({ status: "CONCLUIDA" });
+      expect((await profile.get()).exists).toBe(false);
+      expect((await deletion.get()).data()).not.toHaveProperty("uid");
+      expect((await request(f.app).get(account).auth(idToken, { type: "bearer" })).status).toBe(401);
+    } finally {
+      await Promise.all([profile.delete(), deletion.delete(), f.auth.deleteUsers([uid])]);
+    }
   }, 30_000);
 
   it("cria pela chave e completa os dados fiscais pelo XML uma única vez, preservando a conferência", async () => {

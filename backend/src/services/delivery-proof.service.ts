@@ -3,6 +3,7 @@ import type { AppDependencies } from "../dependencies.js";
 import type { AuthenticatedUser } from "../middlewares/auth.middleware.js";
 import { HttpError } from "../utils/httpError.js";
 import { authorizeDeliveryData, awaitingProof } from "./delivery-state.js";
+import { appendProofEvent } from "./proof-audit.js";
 
 const LEASE_MS = 60_000;
 
@@ -70,6 +71,8 @@ export async function registerProof(
       await deps.proofStorage.uploadIfAbsent(arquivoPath, file.buffer, file.mimetype);
       proof = {
         recebedorNome: receiver, dataHoraEntrega, arquivoPath,
+        sha256: createHash("sha256").update(file.buffer).digest("hex"),
+        tipoArquivo: file.mimetype,
         enviadoEm: new Date().toISOString(), motoristaId: uid,
         ...(fields?.identificacaoDocumento ? { identificacaoDocumento: fields.identificacaoDocumento } : {}),
         ...(fields?.destinatario ? { destinatarioInformado: fields.destinatario } : {}),
@@ -94,6 +97,10 @@ export async function registerProof(
         } else {
           tx.update(ref, update);
         }
+        appendProofEvent(deps.db, tx, ref, user, {
+          id: owner, action: delivery?.status === "REJEITADO" ? "REENVIADO" : "CAPTURADO",
+          before: delivery?.status ?? null, after: "COMPROVADO", sha256: proof.sha256,
+        });
         tx.set(idemRef, {
           state: "completed", fingerprint: reserved.reservedFingerprint, proof, completedAt: new Date().toISOString(),
           ...(fields ? { deliveryId: id } : {}),

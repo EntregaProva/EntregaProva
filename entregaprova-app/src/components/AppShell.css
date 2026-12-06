@@ -2,6 +2,10 @@
   --app-sidebar-width: 250px;
 }
 
+.workflow-help { margin-bottom: 1rem; color: var(--text); font-size: 1rem; }
+.workflow-help summary { min-height: 48px; cursor: pointer; align-content: center; }
+.workflow-help a { text-decoration: underline; text-underline-offset: .18em; }
+
 .sidebar {
   position: fixed;
   z-index: 3;

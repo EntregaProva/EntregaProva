@@ -116,3 +116,13 @@ Cada onda tem branch, commits atômicos, PR em rascunho e evidência própria. T
 - Confirmar controlador, operador, responsável por privacidade, finalidade/base por tratamento, guarda fiscal, exceções, prazo de atendimento e critério de anonimização. O mapa deve incluir identidade e papéis, dados fiscais, nomes, fotos e assinaturas, metadados de mídia, cache, logs e integrações. [LGPD, arts. 6, 15–18 e 46–49](https://planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709compilado.htm)
 - Provisionar projeto Firebase e API de homologação isolados, acesso ao storage de teste, contas de desenvolvedor e titularidade dos identificadores, chave Android protegida, conta de revisão e aparelhos para piloto.
 - Definir distribuidor corporativo, suporte, revisão dos textos públicos, política comercial B2B, integração ERP e limites operacionais. A validação nativa, a restauração e a submissão dependem dos recursos correspondentes.
+
+## Validação da implementação
+
+O backend passou em 234 testes com Firebase Emulator, com um `todo` existente e cobertura de 93,60% de linhas. Passaram 16 testes de smoke, 73 testes do portal e 12 testes Expo. O Chromium cobre canhoto avulso, descarte em duas abas e solicitação de exclusão. O axe verificou o painel de acessibilidade. O Stryker detectou 75 mutações nos módulos de estados e de chave NF-e, com um timeout e zero mutações sobreviventes.
+
+O teste local de 10 segundos com k6 confirmou os nove envios e seus nove retries sem duplicar IDs ou hashes. O p95 foi 149 ms para upload e 44 ms para leitura. A amostra usa emuladores e não determina capacidade de produção.
+
+O APK Android de teste da onda 4 foi compilado em caminho curto no Windows, instalou e abriu o login no emulador x86_64. Usa certificado de debug com esquema v2, Target API 36 e passou na verificação de alinhamento ZIP de 16 KB. A validação de ARM64, assinatura de distribuição, qualidade da câmera e integração em aparelho físico permanece pendente.
+
+O processamento de exclusão foi testado com conta sintética, incluindo repetição idempotente e revogação. O comando permite aplicar somente em emuladores locais. A limpeza de fotos no storage permanece em simulação via CLI até a aprovação da política e do tratamento de bloqueios de guarda.

@@ -1,0 +1,12 @@
+{
+  "testRunner": "command",
+  "commandRunner": {
+    "command": "node node_modules/vitest/vitest.mjs run tests/unit/nfe-chave.test.ts tests/unit/delivery-state.test.ts"
+  },
+  "mutate": ["src/utils/nfeKeyValidator.ts", "src/services/delivery-state.ts"],
+  "coverageAnalysis": "off",
+  "concurrency": 3,
+  "reporters": ["clear-text", "progress"],
+  "thresholds": { "high": 80, "low": 65, "break": 80 },
+  "timeoutMS": 15000
+}
