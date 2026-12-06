@@ -23,9 +23,9 @@ import { TITULO, VIEWS_BY_ROLE, type View } from "./views.ts";
 import "./components/AppShell.css";
 
 function Shell() {
-  const { user, role, session, authIssue, loading, signOut } = useAuth();
+  const { user, role, session, authIssue, loading, logoutIssue, signOut } = useAuth();
   const captureSession = role === "driver" || role === "admin" ? session : null;
-  const queue = useProofQueue(captureSession);
+  const queue = useProofQueue(loading ? null : captureSession);
   const { route, go, beforeLeave, confirmLeave } = useAppRoute();
   const allowed: readonly View[] = role ? VIEWS_BY_ROLE[role] : [];
   const routeAllowed = route && allowed.includes(route.view);
@@ -67,6 +67,7 @@ function Shell() {
         <Sidebar view={view} role={role} onNavigate={navigate} />
         <main className="main">
           <TopBar view={view} />
+          {logoutIssue && <div className="alert error" role="alert">{logoutIssue}</div>}
           {captureSession && <ProofQueueStatus queue={queue} />}
           {view === "visao" && session && role !== "financeiro" && (
             <OverviewPage key={JSON.stringify([session.tenantId, session.uid, role])} role={role}
@@ -90,7 +91,8 @@ function Shell() {
     );
   }
 
-  return <>{content}<PwaUpdate confirmLeave={confirmLeave} /></>;
+  return <>{content}{logoutIssue && (authIssue || !role) &&
+    <div className="alert error" role="alert">{logoutIssue}</div>}<PwaUpdate confirmLeave={confirmLeave} /></>;
 }
 
 export default function App() {

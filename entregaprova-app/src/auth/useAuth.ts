@@ -8,6 +8,7 @@ export interface AuthContextValue {
   session: RoleSession | null;
   authIssue: string | null;
   loading: boolean;
+  logoutIssue?: string;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   refreshRole: () => Promise<void>;

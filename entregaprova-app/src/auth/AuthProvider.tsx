@@ -1,12 +1,19 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getIdTokenResult, onAuthStateChanged, signInWithEmailAndPassword, signOut as fbSignOut, type User } from "firebase/auth";
 import { auth, firebaseConfigError } from "../firebase.ts";
 import { AuthContext, type AuthContextValue } from "./useAuth.ts";
 import { readSessionSnapshot, sessionFromClaims, writeSessionSnapshot, type RoleSession } from "./roleSession.ts";
+import { clearOfflineSession, countOfflineProofs, proofScope, setOfflineExit } from "../offline/proofStore.ts";
 
 const project = auth.app.options.projectId ?? auth.app.name;
 
 type RoleCheck = { session: RoleSession | null; issue: string | null };
+
+function signOutMessage(count: number) {
+  return count === 1
+    ? "Há 1 comprovante pendente neste aparelho. Se sair, ele será apagado. Sair agora?"
+    : `Há ${count} comprovantes pendentes neste aparelho. Se sair, eles serão apagados. Sair agora?`;
+}
 
 async function checkRole(user: User, refresh: boolean): Promise<RoleCheck> {
   const { claims } = await getIdTokenResult(user, refresh);
@@ -26,6 +33,57 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<RoleSession | null>(null);
   const [authIssue, setAuthIssue] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [leaving, setLeaving] = useState(false);
+  const [logoutIssue, setLogoutIssue] = useState<string>();
+  const exitInProgress = useRef(false);
+
+  useEffect(() => {
+    if (!session || typeof BroadcastChannel !== "function") return;
+    const tab = new BroadcastChannel("entregaprova:session-exit");
+    const receive = ({ data }: MessageEvent) => {
+      if (data?.scope !== proofScope(session)) return;
+      setLeaving(data.active === true);
+    };
+    tab.addEventListener("message", receive);
+    return () => tab.close();
+  }, [session]);
+
+  const leave = useCallback(async () => {
+    if (exitInProgress.current || !auth.currentUser) return;
+    exitInProgress.current = true;
+    const active = auth.currentUser;
+    const account = session ?? readSessionSnapshot(project, active.uid);
+    const tab = typeof BroadcastChannel === "function" ? new BroadcastChannel("entregaprova:session-exit") : null;
+    setLogoutIssue(undefined);
+    try {
+      // Antes de apagar, avisar sobre trabalho que ainda não chegou ao servidor.
+      const count = account && typeof indexedDB !== "undefined" ? await countOfflineProofs(account) : 0;
+      if (count && !window.confirm(signOutMessage(count))) return;
+      if (auth.currentUser !== active) return;
+      setLeaving(true);
+      if (account) {
+        setOfflineExit(account, true);
+        tab?.postMessage({ scope: proofScope(account), active: true });
+        if (typeof indexedDB !== "undefined") await clearOfflineSession(account);
+      }
+      writeSessionSnapshot(project, active.uid, null);
+      await fbSignOut(auth);
+      if (/^\/(entregas|capturar|conferir)\/[^/]+\/?$/.test(location.pathname)) {
+        history.replaceState(history.state, "", "/");
+        window.dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
+      }
+    } catch {
+      setLogoutIssue("Não foi possível concluir a saída e limpar os dados deste aparelho. Tente novamente.");
+    } finally {
+      if (account) {
+        setOfflineExit(account, false);
+        tab?.postMessage({ scope: proofScope(account), active: false });
+      }
+      tab?.close();
+      setLeaving(false);
+      exitInProgress.current = false;
+    }
+  }, [session]);
 
   const accept = useCallback((active: User, result: RoleCheck) => {
     writeSessionSnapshot(project, active.uid, result.session);
@@ -89,6 +147,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
       setSession(null);
       setAuthIssue(null);
       setLoading(Boolean(active));
+      if (!active) setLeaving(false);
       if (active) void load(active, true);
     });
     const reconnect = () => { if (auth.currentUser) void load(auth.currentUser, false); };
@@ -106,19 +165,20 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
       role: session?.role ?? null,
       session,
       authIssue,
-      loading,
+      loading: loading || leaving,
+      logoutIssue,
       signIn: async (email, password) => {
         if (firebaseConfigError) throw new Error(firebaseConfigError);
         await signInWithEmailAndPassword(auth, email, password);
       },
-      signOut: () => fbSignOut(auth),
+      signOut: leave,
       refreshRole: async () => {
         if (!user) return;
         const result = await checkRole(user, true);
         if (auth.currentUser === user) accept(user, result);
       },
     }),
-    [user, session, authIssue, loading, accept]
+    [user, session, authIssue, loading, leaving, logoutIssue, accept, leave]
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
