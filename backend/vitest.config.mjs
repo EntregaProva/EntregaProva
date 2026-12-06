@@ -7,6 +7,7 @@ const reportDirectory = process.env.BACKEND_TEST_REPORT_DIR
 
 export default defineConfig({
   test: {
+    include: ["tests/**/*.test.ts"],
     outputFile: { junit: resolve(reportDirectory, "junit.xml") },
     coverage: {
       provider: "v8",

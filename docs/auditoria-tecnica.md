@@ -119,7 +119,7 @@ Cada onda tem branch, commits atômicos, PR em rascunho e evidência própria. T
 
 ## Validação da implementação
 
-O backend passou em 216 testes com Firebase Emulator, com um `todo` existente e cobertura de 93,60% de linhas. Passaram 16 testes de smoke, 73 testes do portal e 12 testes Expo. O Chromium cobre canhoto avulso, descarte em duas abas e solicitação de exclusão.
+O backend passou em 234 testes com Firebase Emulator, com um `todo` existente e cobertura de 93,60% de linhas. Passaram 16 testes de smoke, 73 testes do portal e 12 testes Expo. O Chromium cobre canhoto avulso, descarte em duas abas e solicitação de exclusão. O axe verificou o painel de acessibilidade. O Stryker detectou 75 mutações nos módulos de estados e de chave NF-e, com um timeout e zero mutações sobreviventes.
 
 O teste local de 10 segundos com k6 confirmou os nove envios e seus nove retries sem duplicar IDs ou hashes. O p95 foi 149 ms para upload e 44 ms para leitura. A amostra usa emuladores e não determina capacidade de produção.
 

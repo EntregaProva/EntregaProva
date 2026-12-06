@@ -15,6 +15,26 @@ describe("US-01 critério 5 - chave de acesso (EP/BVA)", () => {
     expect(validateNFeKey(CHAVE_VALIDA).isValid).toBe(true);
   });
 
+  it.each([
+    "35231012345678000195550010000001011234000050",
+    "35231012345678000195550010000001011234000000",
+    "35231012345678000195550010000001011234000069",
+    "35231012345678000195550010000001011234000018",
+    "35231012345678000195550010000001011234000077",
+    "35231012345678000195550010000001011234000026",
+    "35231012345678000195550010000001011234000085",
+    "35231012345678000195550010000001011234000034",
+    "35231012345678000195550010000001011234000093",
+    "35231012345678000195550010000001011234000042",
+    "35231012345678000195550010000001011234000131",
+  ])("calcula o dígito verificador para os onze restos do módulo 11 (%s)", key => {
+    expect(validateNFeKey(key)).toEqual({ isValid: true });
+    const otherDigit = (Number(key.at(-1)) + 1) % 10;
+    expect(validateNFeKey(key.slice(0, -1) + otherDigit)).toEqual({
+      isValid: false, reason: "Dígito verificador inválido",
+    });
+  });
+
   it("CT-11: rejeita chave de 44 dígitos com DV errado", () => {
     const { isValid, reason } = validateNFeKey(CHAVE_VALIDA.slice(0, 43) + "2");
 
