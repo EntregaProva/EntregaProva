@@ -64,6 +64,34 @@ function canvasBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
   });
 }
 
+export function proofQuality(source: CanvasImageSource, crop: Rect): string | undefined {
+  if (Math.min(crop.width, crop.height) < 240) return "A foto tem pouca resolução. Confira se todos os dados estão legíveis.";
+  const sample = document.createElement("canvas");
+  sample.width = 32;
+  sample.height = 32;
+  try {
+    const context = sample.getContext("2d", { willReadFrequently: true });
+    if (!context) return;
+    context.drawImage(source, crop.x, crop.y, crop.width, crop.height, 0, 0, 32, 32);
+    const pixels = context.getImageData(0, 0, 32, 32).data;
+    let total = 0;
+    let variation = 0;
+    let previous = 0;
+    for (let index = 0; index < pixels.length; index += 4) {
+      const value = .2126 * pixels[index] + .7152 * pixels[index + 1] + .0722 * pixels[index + 2];
+      total += value;
+      if (index % 128) variation += Math.abs(value - previous);
+      previous = value;
+    }
+    if (total / 1024 < 55) return "A foto está escura. Procure mais luz e confira se o canhoto está legível.";
+    if (variation / 992 < 4) return "O texto pode estar borrado ou com pouco contraste. Confira a foto antes de enviar.";
+  } catch {
+    // A análise é assistiva e não impede o envio quando o navegador não oferece amostragem.
+  } finally {
+    releaseCanvas(sample);
+  }
+}
+
 /** Recorta e redimensiona no navegador, produzindo JPEG com até 300.000 bytes. */
 export async function compressProofCrop(
   source: CanvasImageSource, crop: Rect, file: { name: string; lastModified: number },

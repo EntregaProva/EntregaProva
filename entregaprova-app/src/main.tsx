@@ -4,8 +4,11 @@ import "./index.css";
 import "./style.css";
 import App from "./App.tsx";
 import { syncPwaDisplayMode } from "./pwaDisplay.ts";
+import { restorePreferences, unlockFeedbackAudio } from "./accessibility.ts";
 
 syncPwaDisplayMode();
+restorePreferences();
+document.addEventListener("pointerdown", unlockFeedbackAudio, { passive: true });
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

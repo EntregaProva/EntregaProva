@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
-import { compressProofCrop, decodeProofImage, proofCanvas, releaseCanvas } from "../imageCompression.ts";
+import { compressProofCrop, decodeProofImage, proofCanvas, proofQuality, releaseCanvas } from "../imageCompression.ts";
 import { cropFromCover, fullImage, rotateCrop, type Rect } from "../proofCrop.ts";
 import { validarFotoOriginal } from "../validation.ts";
+import { signalFeedback } from "../accessibility.ts";
 import ProofCropEditor from "./ProofCropEditor.tsx";
 import StateMessage from "./StateMessage.tsx";
 
@@ -41,6 +42,7 @@ export default function ProofPhotoCapture({ disabled, initialPhoto, onChange, on
   const [torchReady, setTorchReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [warning, setWarning] = useState<string>();
   const [result, setResult] = useState<CapturedPhoto | null>(initialPhoto ?? null);
   const [previewUrl, setPreviewUrl] = useState("");
   const [crop, setCrop] = useState<Rect>(fullImage);
@@ -107,9 +109,11 @@ export default function ProofPhotoCapture({ disabled, initialPhoto, onChange, on
       const capabilities = camera.getVideoTracks()[0]?.getCapabilities?.() as (MediaTrackCapabilities & { torch?: boolean }) | undefined;
       setTorchReady(capabilities?.torch === true);
       setStream(camera);
+      signalFeedback("camera");
     } catch (cause) {
       if (token === operation.current) {
         setError((cause instanceof Error && cameraErrors[cause.name]) || "Não foi possível abrir a câmera. Use o seletor de imagem.");
+        signalFeedback("error");
       }
     } finally {
       if (token === operation.current) setOpening(false);
@@ -139,10 +143,12 @@ export default function ProofPhotoCapture({ disabled, initialPhoto, onChange, on
     try {
       canvas = await load();
       if (token !== operation.current) return;
-      const file = await compressProofCrop(canvas, {
+      const pixels = {
         x: bounds.x * canvas.width, y: bounds.y * canvas.height,
         width: bounds.width * canvas.width, height: bounds.height * canvas.height,
-      }, { name, lastModified: Date.parse(capturedAt) });
+      };
+      const warning = proofQuality(canvas, pixels);
+      const file = await compressProofCrop(canvas, pixels, { name, lastModified: Date.parse(capturedAt) });
       if (token !== operation.current) return;
       if (source.current && source.current !== canvas) releaseCanvas(source.current);
       source.current = canvas;
@@ -150,10 +156,13 @@ export default function ProofPhotoCapture({ disabled, initialPhoto, onChange, on
       setEditing(null);
       const proof = { file, capturedAt };
       setResult(proof);
+      setWarning(warning);
       onChange(proof);
+      signalFeedback("captured");
     } catch (cause) {
       if (token === operation.current) {
         setError(cause instanceof Error ? cause.message : "Não foi possível preparar a foto.");
+        signalFeedback("error");
       }
     } finally {
       if (canvas && canvas !== source.current) releaseCanvas(canvas);
@@ -265,6 +274,7 @@ export default function ProofPhotoCapture({ disabled, initialPhoto, onChange, on
       {result && !editing && !stream && !opening && (
         <>
           {previewUrl && <img src={previewUrl} alt="Prévia do canhoto recortado" className="proof-preview" />}
+          {warning && <p className="hint" role="status">{warning}</p>}
           <div className="proof-actions">
             <button type="button" className="button" disabled={locked} onClick={rotate}>Girar 90°</button>
             <button type="button" className="button" disabled={locked} onClick={() => void adjust()}>Ajustar recorte</button>

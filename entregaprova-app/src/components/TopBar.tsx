@@ -1,4 +1,5 @@
 import ApiStatus from "./ApiStatus.tsx";
+import AccessibilitySettings from "./AccessibilitySettings.tsx";
 import { useAuth } from "../auth/useAuth.ts";
 import { TITULO, type View } from "../views.ts";
 
@@ -13,6 +14,7 @@ export default function TopBar({ view }: { view: View }) {
       </div>
       <div className="top-actions">
         <ApiStatus />
+        <AccessibilitySettings />
         <div className="top-avatar" title={email} aria-hidden="true">
           {email.slice(0, 2).toUpperCase() || "?"}
         </div>
