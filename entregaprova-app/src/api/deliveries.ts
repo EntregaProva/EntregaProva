@@ -1,6 +1,7 @@
 import { apiFetch, type ApiSession } from "./client.ts";
+import type { components } from "./schema";
 
-export type DeliveryStatus = "PENDENTE" | "COMPROVADO" | "CONFERIDO" | "REJEITADO";
+export type DeliveryStatus = components["schemas"]["DeliveryStatus"];
 const DELIVERY_STATUSES: readonly DeliveryStatus[] = ["PENDENTE", "COMPROVADO", "CONFERIDO", "REJEITADO"];
 
 export interface DeliverySummary {
@@ -12,7 +13,7 @@ export function getDeliverySummary() {
   return apiFetch<DeliverySummary>("/entregas/resumo");
 }
 
-type ProofFileStatus = "DISPONIVEL" | "SEM_ARQUIVO" | "ARQUIVO_AUSENTE" | "STORAGE_INDISPONIVEL";
+type ProofFileStatus = NonNullable<BackendProof["statusArquivo"]>;
 
 export interface Proof {
   photoUrl?: string;
@@ -33,26 +34,8 @@ export interface Delivery {
   rejectionReason?: string;
 }
 
-interface BackendProof {
-  statusArquivo?: ProofFileStatus;
-  arquivoDisponivel?: boolean;
-  arquivoUrl?: string | null;
-  expiraEm?: string | null;
-  recebedorNome?: string;
-  dataHoraEntrega?: string;
-}
-
-interface BackendDelivery {
-  id?: string;
-  numeroNF?: string;
-  chaveNFe?: string;
-  destinatario?: string;
-  status?: string;
-  criadoEm?: string;
-  comprovante?: BackendProof;
-  motivoRejeicao?: string;
-  conferencia?: { motivoRejeicao?: string | null } | null;
-}
+type BackendProof = components["schemas"]["ProofWire"];
+type BackendDelivery = Partial<Omit<components["schemas"]["DeliveryWire"], "status">> & { status?: string };
 
 function adaptDelivery(raw: BackendDelivery): Delivery {
   const proof = raw.comprovante;
@@ -87,7 +70,7 @@ export async function listDeliveries(cursor: string | null, status?: DeliverySta
   if (cursor) params.set("cursor", cursor);
   if (status) params.set("status", status);
   const query = params.toString();
-  const page = await apiFetch<{ itens: BackendDelivery[]; proximoCursor: string | null }>(
+  const page = await apiFetch<components["schemas"]["DeliveryPage"]>(
     query ? `/deliveries?${query}` : "/deliveries",
   );
   return { items: page.itens.map(adaptDelivery), nextCursor: page.proximoCursor };

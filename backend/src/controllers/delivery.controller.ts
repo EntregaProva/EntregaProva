@@ -1,6 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
 import { Request, RequestHandler } from "express";
-import { DocumentData, DocumentSnapshot } from "firebase-admin/firestore";
 import { AppDependencies } from "../dependencies.js";
 import { parseNFeXML } from "../utils/xmlParser.js";
 import { HttpError } from "../utils/httpError.js";
@@ -10,12 +8,12 @@ import { ProofObjectMissingError } from "../services/proof-storage.js";
 import { hasValidProofSignature } from "../utils/proofFile.js";
 import { isDeliveryId } from "../utils/deliveryId.js";
 import { validateNFeKey } from "../utils/nfeKeyValidator.js";
+import { authorizeDeliveryData, requireProofForReview } from "../services/delivery-state.js";
+import { registerProof } from "../services/delivery-proof.service.js";
 
-const LEASE_MS = 60_000;
 export const SIGNED_URL_MS = 15 * 60 * 1000;
 const text = (value: unknown, max = 200): value is string =>
   typeof value === "string" && value.trim().length > 0 && value.length <= max;
-const awaitingProof = (status: unknown) => status === "PENDENTE" || status === "REJEITADO";
 
 function standaloneFields(body: Record<string, unknown>) {
   if (body.tenantId !== undefined || body.driverId !== undefined) {
@@ -46,14 +44,6 @@ export function createDeliveryControllers(deps: AppDependencies) {
     if (!isDeliveryId(req.params.id)) throw new HttpError(400, "Identificador de entrega inválido");
     return deps.db.doc(`tenants/${req.user!.tenantId}/deliveries/${req.params.id}`);
   };
-  const authorizedData = (req: Request, snap: DocumentSnapshot): DocumentData => {
-    if (!snap.exists) throw new HttpError(404, "Entrega não encontrada");
-    const data = snap.data()!;
-    if (req.user!.role === "driver" && data.driverId !== req.user!.uid) {
-      throw new HttpError(403, "Entrega não atribuída ao motorista");
-    }
-    return data;
-  };
   const readProofAccess = async (path: unknown, requestId: string) => {
     if (typeof path !== "string" || !path.trim()) return unavailableProof("SEM_ARQUIVO");
     try {
@@ -69,7 +59,7 @@ export function createDeliveryControllers(deps: AppDependencies) {
   };
 
   const authorizeDelivery = wrap(async (req, _res, next) => {
-    authorizedData(req, await refFor(req).get());
+    authorizeDeliveryData(req.user!, await refFor(req).get());
     next();
   });
 
@@ -138,7 +128,7 @@ export function createDeliveryControllers(deps: AppDependencies) {
   });
 
   const getDelivery = wrap(async (req, res) => {
-    const data = authorizedData(req, await refFor(req).get());
+    const data = authorizeDeliveryData(req.user!, await refFor(req).get());
     const result = { ...data };
     // Internal paths and upload reservations are never returned.
     delete result.uploadLease;
@@ -168,91 +158,11 @@ export function createDeliveryControllers(deps: AppDependencies) {
       throw new HttpError(415, "Conteúdo do arquivo incompatível com o tipo informado");
     }
     const fields = standalone ? standaloneFields(body) : null;
-    const { tenantId, uid } = req.user!;
-    const idemRef = deps.db.doc(`tenants/${tenantId}/idempotency/${key}`);
-    const proposedId = fields ? fields.chaveNFe ?? `avulso_${randomUUID()}` : req.params.id;
-    const legacyRef = fields ? null : refFor(req);
-    const receiver = recebedorNome.trim();
-    const hashFor = (name: string) => createHash("sha256").update(JSON.stringify(fields
-      ? ["avulso", uid, name, dataHoraEntrega, file.mimetype, fields]
-      : [proposedId, uid, name, dataHoraEntrega, file.mimetype])).update(file.buffer).digest("hex");
-    const fingerprint = hashFor(receiver);
-    const owner = randomUUID();
-    const reserved = await deps.db.runTransaction(async tx => {
-      const legacy = legacyRef ? authorizedData(req, await tx.get(legacyRef)) : null;
-      const previous = (await tx.get(idemRef)).data();
-      if (previous && previous.fingerprint !== fingerprint &&
-          (fields || receiver === recebedorNome || previous.fingerprint !== hashFor(recebedorNome))) {
-        throw new HttpError(409, "Idempotency-Key já usada para outra operação");
-      }
-      const id = fields ? previous?.deliveryId ?? proposedId : proposedId;
-      const ref = legacyRef ?? deps.db.doc(`tenants/${tenantId}/deliveries/${id}`);
-      const snapshot = fields ? await tx.get(ref) : null;
-      const delivery = snapshot?.exists ? authorizedData(req, snapshot) : legacy;
-      if (previous?.state === "completed") return { completed: true, proof: previous.proof, ref, id };
-      if (previous?.leaseUntil > Date.now() || delivery?.uploadLease?.leaseUntil > Date.now()) {
-        throw new HttpError(409, "Upload em andamento; repita a mesma chave após a conclusão", "UPLOAD_EM_ANDAMENTO");
-      }
-      if (delivery && !awaitingProof(delivery.status)) {
-        throw new HttpError(409, "Estado da entrega não permite novo comprovante", "ESTADO_ENTREGA_INCOMPATIVEL");
-      }
-      const leaseUntil = Date.now() + LEASE_MS;
-      const reservedFingerprint = previous?.fingerprint ?? fingerprint;
-      tx.set(idemRef, { state: "pending", fingerprint: reservedFingerprint, owner, leaseUntil,
-        ...(fields ? { deliveryId: id } : {}) });
-      if (delivery) tx.update(ref, { uploadLease: { owner, leaseUntil } });
-      return { completed: false, proof: null, ref, id, reservedFingerprint, existed: Boolean(delivery) };
+    if (!fields && !isDeliveryId(req.params.id)) throw new HttpError(400, "Identificador de entrega inválido");
+    const { id, proof } = await registerProof(deps, {
+      key, user: req.user!, file, recebedorNome, dataHoraEntrega,
+      ...(fields ? { fields } : { deliveryId: req.params.id }),
     });
-    const { ref, id } = reserved;
-    let proof = reserved.proof;
-    if (!reserved.completed) {
-      const arquivoPath = `tenants/${tenantId}/deliveries/${id}/proofs/${reserved.reservedFingerprint}`;
-      try {
-        // Outside Firestore callbacks: retries must not repeat side effects.
-        await deps.proofStorage.uploadIfAbsent(arquivoPath, file.buffer, file.mimetype);
-        proof = {
-          recebedorNome: receiver, dataHoraEntrega, arquivoPath,
-          enviadoEm: new Date().toISOString(), motoristaId: uid,
-          ...(fields?.identificacaoDocumento ? { identificacaoDocumento: fields.identificacaoDocumento } : {}),
-          ...(fields?.destinatario ? { destinatarioInformado: fields.destinatario } : {}),
-        };
-        await deps.db.runTransaction(async tx => {
-          const snapshot = await tx.get(ref);
-          const delivery = reserved.existed || snapshot.exists ? authorizedData(req, snapshot) : null;
-          const operation = (await tx.get(idemRef)).data();
-          if (fields && !reserved.existed && delivery && !awaitingProof(delivery.status)) {
-            throw new HttpError(409, "Estado da entrega não permite novo comprovante", "ESTADO_ENTREGA_INCOMPATIVEL");
-          }
-          if (operation?.owner !== owner || Boolean(delivery) !== reserved.existed ||
-              (delivery && (delivery.uploadLease?.owner !== owner || !awaitingProof(delivery.status)))) {
-            throw new HttpError(409, "Reserva de upload alterada; repita a mesma chave", "RESERVA_UPLOAD_ALTERADA");
-          }
-          const update = { status: "COMPROVADO", comprovante: proof, conferencia: null, uploadLease: null };
-          if (fields && !reserved.existed) {
-            const { chaveNFe, identificacaoDocumento, destinatario } = fields;
-            const numeroNF = chaveNFe ? String(Number(chaveNFe.slice(25, 34))) : null;
-            tx.create(ref, { ...update, tenantId, driverId: uid, criadoPor: uid, criadoEm: proof.enviadoEm,
-              chaveNFe: chaveNFe ?? "", identificacaoDocumento, numeroNF, destinatario, aguardaXml: Boolean(chaveNFe) });
-          } else {
-            tx.update(ref, update);
-          }
-          tx.set(idemRef, {
-            state: "completed", fingerprint: reserved.reservedFingerprint, proof, completedAt: new Date().toISOString(),
-            ...(fields ? { deliveryId: id } : {}),
-          });
-        });
-      } catch (error) {
-        await deps.db.runTransaction(async tx => {
-          const delivery = (await tx.get(ref)).data();
-          const operation = (await tx.get(idemRef)).data();
-          if (delivery?.uploadLease?.owner === owner) tx.update(ref, { uploadLease: null });
-          if (operation?.state === "pending" && operation.owner === owner) {
-            tx.update(idemRef, { owner: null, leaseUntil: 0 });
-          }
-        }).catch(() => undefined);
-        throw error;
-      }
-    }
     const { arquivoPath, ...publicProof } = proof ?? {};
     const access = await readProofAccess(arquivoPath, res.locals.requestId);
     res.set("Cache-Control", "no-store").json({
@@ -278,8 +188,8 @@ export function createDeliveryControllers(deps: AppDependencies) {
       },
     };
     await deps.db.runTransaction(async tx => {
-      const data = authorizedData(req, await tx.get(ref));
-      if (data.status !== "COMPROVADO") throw new HttpError(409, "Entrega não está comprovada");
+      const data = authorizeDeliveryData(req.user!, await tx.get(ref));
+      requireProofForReview(data.status);
       tx.update(ref, update);
     });
     res.json({ id: req.params.id, ...update });

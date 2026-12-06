@@ -1,0 +1,224 @@
+openapi: 3.1.0
+info:
+  title: EntregaProva
+  version: 1.0.0
+  description: Contrato de entregas e comprovantes consumido pelo portal e pelo app do motorista.
+servers:
+  - url: /api/v1
+security:
+  - firebase: []
+paths:
+  /deliveries:
+    get:
+      operationId: listarEntregas
+      parameters:
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/DeliveryStatus' } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Página de entregas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryPage'
+        default:
+          $ref: '#/components/responses/Erro'
+  /deliveries/{id}:
+    get:
+      operationId: obterEntrega
+      parameters:
+        - $ref: '#/components/parameters/EntregaId'
+      responses:
+        '200':
+          description: Dados da entrega e acesso temporário ao comprovante
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryWire'
+        default:
+          $ref: '#/components/responses/Erro'
+  /deliveries/xml:
+    post:
+      operationId: importarNFe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [xmlContent]
+              properties:
+                xmlContent: { type: string }
+                driverId: { type: string, maxLength: 128 }
+      responses:
+        '201':
+          description: NF-e importada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeliveryWire' }
+        default:
+          $ref: '#/components/responses/Erro'
+  /deliveries/{id}/proof:
+    post:
+      operationId: enviarComprovante
+      parameters:
+        - $ref: '#/components/parameters/EntregaId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/ProofInput' }
+      responses:
+        '200':
+          $ref: '#/components/responses/Comprovante'
+        default:
+          $ref: '#/components/responses/Erro'
+  /deliveries/proofs:
+    post:
+      operationId: enviarComprovanteAvulso
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ProofInput'
+                - type: object
+                  anyOf:
+                    - required: [chaveNFe]
+                    - required: [identificacaoDocumento]
+                  properties:
+                    chaveNFe: { type: string, pattern: '^[0-9]{44}$' }
+                    identificacaoDocumento: { type: string, maxLength: 200 }
+                    destinatario: { type: string, maxLength: 200 }
+      responses:
+        '200':
+          $ref: '#/components/responses/Comprovante'
+        default:
+          $ref: '#/components/responses/Erro'
+  /deliveries/{id}/check:
+    patch:
+      operationId: conferirEntrega
+      parameters:
+        - $ref: '#/components/parameters/EntregaId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [aprovado]
+              properties:
+                aprovado: { type: boolean }
+                motivoRejeicao: { type: string, maxLength: 500 }
+              if: { properties: { aprovado: { const: false } } }
+              then: { required: [motivoRejeicao] }
+      responses:
+        '200':
+          description: Transição de conferência persistida
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status, conferencia]
+                properties:
+                  id: { type: string }
+                  status: { enum: [CONFERIDO, REJEITADO] }
+                  conferencia: { $ref: '#/components/schemas/Conference' }
+        default:
+          $ref: '#/components/responses/Erro'
+components:
+  securitySchemes:
+    firebase: { type: http, scheme: bearer, bearerFormat: Firebase ID token }
+  parameters:
+    EntregaId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^(?:[0-9]{44}|avulso_[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$'
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, pattern: '^[A-Za-z0-9_-]{1,128}$' }
+  responses:
+    Comprovante:
+      description: Comprovante registrado ou resposta recuperada pela mesma chave
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ProofSubmission' }
+    Erro:
+      description: Validação, sessão, autorização, conflito ou erro de processamento
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: { type: string }
+              code: { type: string }
+  schemas:
+    DeliveryStatus:
+      type: string
+      enum: [PENDENTE, COMPROVADO, CONFERIDO, REJEITADO]
+    DeliveryPage:
+      type: object
+      required: [itens, proximoCursor]
+      properties:
+        itens: { type: array, items: { $ref: '#/components/schemas/DeliveryWire' } }
+        proximoCursor: { type: [string, 'null'] }
+    ProofWire:
+      type: object
+      properties:
+        statusArquivo: { enum: [DISPONIVEL, SEM_ARQUIVO, ARQUIVO_AUSENTE, STORAGE_INDISPONIVEL] }
+        arquivoDisponivel: { type: boolean }
+        arquivoUrl: { type: [string, 'null'] }
+        expiraEm: { type: [string, 'null'], format: date-time }
+        recebedorNome: { type: string }
+        dataHoraEntrega: { type: string, format: date-time }
+        enviadoEm: { type: string, format: date-time }
+    DeliveryWire:
+      type: object
+      required: [id, status]
+      properties:
+        id: { type: string }
+        status: { $ref: '#/components/schemas/DeliveryStatus' }
+        numeroNF: { type: [string, 'null'] }
+        chaveNFe: { type: string }
+        identificacaoDocumento: { type: [string, 'null'] }
+        destinatario: { type: [string, 'null'] }
+        criadoEm: { type: string, format: date-time }
+        motivoRejeicao: { type: string }
+        comprovante: { $ref: '#/components/schemas/ProofWire' }
+        conferencia:
+          oneOf:
+            - $ref: '#/components/schemas/Conference'
+            - { type: 'null' }
+    Conference:
+      type: object
+      properties:
+        aprovado: { type: boolean }
+        motivoRejeicao: { type: [string, 'null'] }
+        conferidoPor: { type: string }
+        conferidoEm: { type: string, format: date-time }
+    ProofInput:
+      type: object
+      required: [file, recebedorNome, dataHoraEntrega]
+      properties:
+        file: { type: string, format: binary, description: Arquivo de até 300.000 bytes }
+        recebedorNome: { type: string, minLength: 1, maxLength: 200 }
+        dataHoraEntrega: { type: string, format: date-time }
+    ProofSubmission:
+      type: object
+      required: [id, message, status, comprovante]
+      properties:
+        id: { type: string }
+        message: { type: string }
+        status: { const: COMPROVADO }
+        comprovante: { $ref: '#/components/schemas/ProofWire' }

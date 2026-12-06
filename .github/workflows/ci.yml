@@ -42,6 +42,8 @@ jobs:
           
       - run: npm ci
       - run: npm run lint
+      - run: npm run contract:check
+        if: matrix.package == 'backend'
       - run: npm run build
         if: matrix.package != 'mobile'
       - run: npm run typecheck
