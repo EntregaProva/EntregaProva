@@ -3,6 +3,29 @@
     "appVersionSource": "remote"
   },
   "build": {
+    "apk": {
+      "distribution": "internal",
+      "environment": "production",
+      "autoIncrement": true,
+      "env": { "ENTREGAPROVA_CHANNEL": "store" },
+      "android": {
+        "buildType": "apk",
+        "image": "sdk-58"
+      }
+    },
+    "qa-local": {
+      "distribution": "internal",
+      "environment": "development",
+      "env": {
+        "ENTREGAPROVA_CHANNEL": "qa-local",
+        "EXPO_PUBLIC_VARIANT": "qa-local",
+        "EXPO_PUBLIC_API_URL": "http://127.0.0.1:3000",
+        "EXPO_PUBLIC_AUTH_EMULATOR_URL": "http://127.0.0.1:9099",
+        "EXPO_PUBLIC_FIREBASE_PROJECT_ID": "demo-entregaprova",
+        "EXPO_PUBLIC_FIREBASE_API_KEY": "emulator-key"
+      },
+      "android": { "buildType": "apk", "image": "sdk-58" }
+    },
     "preview": {
       "distribution": "internal",
       "environment": "preview",

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { Alert, BackHandler, Platform, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Alert, BackHandler, Platform, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { useFonts, Poppins_400Regular, Poppins_600SemiBold, Poppins_700Bold } from "@expo-google-fonts/poppins";
@@ -15,7 +15,8 @@ import DeliveriesScreen, { DeliveryDetail } from "./src/screens/DeliveriesScreen
 import CaptureScreen from "./src/screens/CaptureScreen";
 import CaptureHomeScreen from "./src/screens/CaptureHomeScreen";
 import { Button, ErrorBox, Loading, Logo, ui } from "./src/ui";
-import { clearCaptureDrafts, countCaptureDrafts } from "./src/capture-drafts";
+import { clearCaptureDrafts, countCaptureDrafts, setCaptureExit } from "./src/capture-drafts";
+import { useProofOutbox } from "./src/use-proof-outbox";
 
 type Account = { kind: "loading" } | { kind: "signedOut" } | { kind: "driver"; user: User; tenantId: string } | { kind: "blocked"; reason: string };
 
@@ -37,6 +38,8 @@ function Session() {
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
   const [privacy, setPrivacy] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const exitPending = useRef(false);
 
   useEffect(() => {
     let stop: (() => void) | undefined;
@@ -77,6 +80,8 @@ function Session() {
   if (account.kind === "signedOut") return <LoginScreen auth={auth} />;
 
   const leave = async () => {
+    if (exitPending.current) return;
+    exitPending.current = true;
     setError("");
     const scope = account.kind === "driver" ? { uid: account.user.uid, tenantId: account.tenantId } : null;
     try {
@@ -92,10 +97,18 @@ function Session() {
         });
       };
       if (!await confirm()) return;
-      if (scope) clearCaptureDrafts(scope);
+      setLeaving(true);
+      if (scope) {
+        setCaptureExit(scope, true);
+        clearCaptureDrafts(scope);
+      }
       await signOut(auth);
     } catch {
       setError("Não foi possível concluir a saída e limpar os canhotos. Tente novamente.");
+    } finally {
+      if (scope) setCaptureExit(scope, false);
+      setLeaving(false);
+      exitPending.current = false;
     }
   };
   if (account.kind === "blocked") return (
@@ -111,16 +124,21 @@ function Session() {
   );
 
   return <DriverApp key={`${account.user.uid}:${account.tenantId}`} user={account.user}
-    tenantId={account.tenantId} onSignOut={() => void leave()} error={error} />;
+    tenantId={account.tenantId} onSignOut={() => void leave()} error={error} leaving={leaving} />;
 }
 
-function DriverApp({ user, tenantId, onSignOut, error }: { user: User; tenantId: string; onSignOut: () => void; error: string }) {
+function DriverApp({ user, tenantId, onSignOut, error, leaving }: {
+  user: User; tenantId: string; onSignOut: () => void; error: string; leaving: boolean;
+}) {
   const [screen, setScreen] = useState<DriverScreen>({ kind: "overview" });
   const [notice, setNotice] = useState("");
   const [created, setCreated] = useState<Delivery>();
   const [privacy, setPrivacy] = useState(false);
   const [eligibleStatus, setEligibleStatus] = useState<"PENDENTE" | "REJEITADO">("PENDENTE");
   const capturing = screen.kind === "proof" || screen.kind === "standalone";
+  const [scope] = useState(() => ({ uid: user.uid, tenantId }));
+  const outbox = useProofOutbox(user, scope, capturing || leaving);
+  const lastAnnounced = useRef(0);
 
   const back = useCallback(() => setScreen(backFromDriverScreen), []);
   const navigate = (tab: DriverTab) => setScreen({ kind: tab });
@@ -131,16 +149,39 @@ function DriverApp({ user, tenantId, onSignOut, error }: { user: User; tenantId:
     return () => handler.remove();
   }, [screen.kind, capturing, back]);
 
+  useEffect(() => {
+    if (!outbox.confirmed || outbox.confirmed === lastAnnounced.current) return;
+    lastAnnounced.current = outbox.confirmed;
+    if (Platform.OS === "ios") void AccessibilityInfo.isScreenReaderEnabled().then(enabled => {
+      if (enabled) AccessibilityInfo.announceForAccessibility("Envio de canhoto confirmado.");
+    });
+  }, [outbox.confirmed]);
+
+  if (leaving) return <Loading label="Limpando os canhotos e saindo da conta..." />;
+
   return (
     <>
       <DriverHeader active={activeDriverTab(screen)} locked={capturing} email={user.email ?? ""} onSignOut={onSignOut}
         onSelect={navigate} onAccount={() => setPrivacy(true)} />
       <AccountPrivacy user={user} visible={privacy} close={() => setPrivacy(false)} />
       {error ? <ErrorBox>{error}</ErrorBox> : null}
+      {!capturing && (outbox.pending > 0 || outbox.blocked > 0 || outbox.confirmed > 0 || outbox.issue) && (
+        <View style={ui.content} accessibilityLiveRegion="polite">
+          {outbox.issue ? <ErrorBox>{outbox.issue}</ErrorBox> : null}
+          {outbox.pending > 0 && <Text style={ui.text}>
+            {outbox.running ? "Enviando canhotos guardados…" : `Canhotos aguardando envio: ${outbox.pending}.`}
+          </Text>}
+          {outbox.blocked > 0 && <Text style={ui.text}>
+            Canhotos que precisam de revisão: {outbox.blocked}. Reabra a captura para corrigir.
+          </Text>}
+          {outbox.confirmed > 0 && <Text style={ui.text}>Canhotos enviados nesta sessão: {outbox.confirmed}.</Text>}
+          {(outbox.pending > 0 || outbox.issue) && <Button label="Tentar enviar agora" secondary onPress={outbox.retry} disabled={outbox.running} />}
+        </View>
+      )}
       {screen.kind === "overview" ? (
-        <OverviewScreen user={user} onNavigate={navigate} onOpen={delivery => setScreen({ kind: "detail", delivery, from: "overview" })} />
+        <OverviewScreen key={outbox.confirmed} user={user} onNavigate={navigate} onOpen={delivery => setScreen({ kind: "detail", delivery, from: "overview" })} />
       ) : screen.kind === "deliveries" ? (
-        <DeliveriesScreen key="deliveries" user={user} notice={notice} created={created} onOpen={delivery => {
+        <DeliveriesScreen key={`deliveries-${outbox.confirmed}`} user={user} notice={notice} created={created} onOpen={delivery => {
           setNotice("");
           setCreated(undefined);
           setScreen({ kind: "detail", delivery, from: "deliveries" });
@@ -148,10 +189,10 @@ function DriverApp({ user, tenantId, onSignOut, error }: { user: User; tenantId:
       ) : screen.kind === "capture" ? (
         <CaptureHomeScreen onScan={() => setScreen({ kind: "standalone" })} onEligible={() => setScreen({ kind: "eligible" })} />
       ) : screen.kind === "eligible" ? (
-        <DeliveriesScreen key={eligibleStatus} user={user} status={eligibleStatus} onBack={back} onStatus={setEligibleStatus}
+        <DeliveriesScreen key={`${eligibleStatus}-${outbox.confirmed}`} user={user} status={eligibleStatus} onBack={back} onStatus={setEligibleStatus}
           onOpen={delivery => setScreen({ kind: "detail", delivery, from: "eligible" })} />
       ) : screen.kind === "detail" ? (
-        <DeliveryDetail key={screen.delivery.id} initial={screen.delivery} user={user} onBack={back}
+        <DeliveryDetail key={`${screen.delivery.id}-${outbox.confirmed}`} initial={screen.delivery} user={user} onBack={back}
           onCapture={delivery => setScreen({ ...screen, kind: "proof", delivery })} />
       ) : (
         <CaptureScreen user={user} tenantId={tenantId} delivery={screen.kind === "proof" ? screen.delivery : undefined} onBack={back} onComplete={created => {
