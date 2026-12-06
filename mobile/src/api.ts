@@ -59,19 +59,20 @@ export function sendProof(user: User, attempt: {
   receiver: string;
   capturedAt: string;
   key: string;
-}) {
+}, signal?: AbortSignal) {
   const body = new FormData();
   body.append("file", attempt.photo, "canhoto.jpg");
   body.append("recebedorNome", attempt.receiver);
   body.append("dataHoraEntrega", attempt.capturedAt);
-  return request(user, `/deliveries/${encodeURIComponent(attempt.deliveryId)}/proof`, {
+  return request<components["schemas"]["ProofSubmission"]>(user, `/deliveries/${encodeURIComponent(attempt.deliveryId)}/proof`, {
     method: "POST",
     headers: { "Idempotency-Key": attempt.key },
     body,
+    signal,
   });
 }
 
-export function sendStandaloneProof(user: User, attempt: StandaloneFields & { photo: Blob; key: string }) {
+export function sendStandaloneProof(user: User, attempt: StandaloneFields & { photo: Blob; key: string }, signal?: AbortSignal) {
   const body = new FormData();
   const document = documentFields(attempt.document);
   body.append("file", attempt.photo, "canhoto.jpg");
@@ -80,6 +81,6 @@ export function sendStandaloneProof(user: User, attempt: StandaloneFields & { ph
   for (const [field, value] of Object.entries(document)) body.append(field, value);
   if (attempt.recipient) body.append("destinatario", attempt.recipient);
   return request<{ id: string; status: "COMPROVADO"; comprovante: Delivery["comprovante"] }>(user, "/deliveries/proofs", {
-    method: "POST", headers: { "Idempotency-Key": attempt.key }, body,
+    method: "POST", headers: { "Idempotency-Key": attempt.key }, body, signal,
   });
 }

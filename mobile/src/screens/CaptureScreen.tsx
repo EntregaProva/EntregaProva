@@ -210,7 +210,7 @@ function ReviewShot({ scope, draft, user, delivery, onBack, onRetake, onComplete
   const [date, setDate] = useState(draft.date);
   const [ocrStatus, setOcrStatus] = useState("Lendo o canhoto... Você já pode preencher os campos.");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(draft.lastError ?? "");
   const [retrySameProof, setRetrySameProof] = useState(draft.pending);
   const edited = useRef({ receiver: Boolean(draft.receiver), document: Boolean(draft.document) });
   const inFlight = useRef(false);
@@ -314,7 +314,7 @@ function ReviewShot({ scope, draft, user, delivery, onBack, onRetake, onComplete
         catch { setError("Não foi possível atualizar o rascunho guardado."); }
       }
       setRetrySameProof(retry);
-      setError(retry ? "Envio ainda não confirmado. O canhoto ficou guardado para tentar novamente." : messageFor(cause));
+      setError(retry ? "O canhoto ficou guardado. Volte ao painel para o aplicativo tentar enviar quando a conexão voltar." : messageFor(cause));
       notify(Haptics.NotificationFeedbackType.Error);
     } finally {
       inFlight.current = false;
