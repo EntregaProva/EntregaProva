@@ -10,18 +10,23 @@ jobs:
     uses: ./.github/workflows/ci.yml
   preview:
     needs: checks
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      vars.PREVIEW_API_BASE_URL != '' && vars.PREVIEW_FIREBASE_PROJECT_ID != '' &&
+      vars.PREVIEW_FIREBASE_API_KEY != ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
       checks: write
       pull-requests: write
     env:
-      VITE_API_URL: ${{ vars.API_BASE_URL }}
+      VITE_API_URL: ${{ vars.PREVIEW_API_BASE_URL }}
       VITE_API_PREFIX: /api/v1
       VITE_USE_EMULATORS: "false"
-      VITE_FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
-      VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+      VITE_FIREBASE_PROJECT_ID: ${{ vars.PREVIEW_FIREBASE_PROJECT_ID }}
+      VITE_FIREBASE_API_KEY: ${{ vars.PREVIEW_FIREBASE_API_KEY }}
+      LIVE_API_URL: ${{ vars.API_BASE_URL }}
+      LIVE_FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,17 +35,17 @@ jobs:
           cache: npm
           cache-dependency-path: entregaprova-app/package-lock.json
       - name: Conferir configuração pública do frontend
-        run: node infra/deploy/check-web-config.mjs
+        run: node infra/deploy/check-preview-config.mjs
       - run: npm ci
         working-directory: entregaprova-app
       - run: npm run build
         working-directory: entregaprova-app
-      - name: Verificar a API publicada usada pelo preview
+      - name: Verificar a API de homologação
         run: node backend/scripts/smoke.mjs "$VITE_API_URL"
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ENTREGAPROVA }}
-          projectId: ${{ vars.FIREBASE_PROJECT_ID }}
+          firebaseServiceAccount: ${{ secrets.PREVIEW_FIREBASE_SERVICE_ACCOUNT }}
+          projectId: ${{ vars.PREVIEW_FIREBASE_PROJECT_ID }}
           channelId: pr-${{ github.event.pull_request.number }}
           expires: 7d
