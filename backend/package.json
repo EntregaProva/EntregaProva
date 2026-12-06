@@ -21,7 +21,9 @@
     "verify:package": "node scripts/verify-journey.mjs --package",
     "audit:registration-documents": "node scripts/audit-registration-documents.mjs",
     "audit:delivery-dates": "node scripts/audit-delivery-dates.mjs",
-    "cleanup:proofs": "node scripts/cleanup-proofs.mjs"
+    "cleanup:proofs": "node scripts/cleanup-proofs.mjs",
+    "contract:generate": "openapi-typescript openapi.yaml -o ../entregaprova-app/src/api/schema.d.ts && openapi-typescript openapi.yaml -o ../mobile/src/api-schema.d.ts",
+    "contract:check": "openapi-typescript openapi.yaml -o ../entregaprova-app/src/api/schema.d.ts --check && openapi-typescript openapi.yaml -o ../mobile/src/api-schema.d.ts --check"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.0",
@@ -45,6 +47,7 @@
     "@vitest/coverage-v8": "5.1.0",
     "eslint": "^8.57.0",
     "firebase": "^13.1.0",
+    "openapi-typescript": "7.13.0",
     "supertest": "^7.3.1",
     "tsx": "^4.16.2",
     "typescript": "~5.5.4",

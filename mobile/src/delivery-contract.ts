@@ -1,21 +1,7 @@
-export type DeliveryStatus = "PENDENTE" | "COMPROVADO" | "CONFERIDO" | "REJEITADO";
+import type { components } from "./api-schema";
 
-export interface Delivery {
-  id: string;
-  numeroNF?: string | null;
-  chaveNFe: string;
-  identificacaoDocumento?: string;
-  destinatario?: string | null;
-  status: DeliveryStatus;
-  criadoEm: string;
-  motivoRejeicao?: string;
-  conferencia?: { motivoRejeicao?: string | null } | null;
-  comprovante?: {
-    arquivoUrl?: string | null;
-    recebedorNome?: string;
-    dataHoraEntrega?: string;
-  };
-}
+export type DeliveryStatus = components["schemas"]["DeliveryStatus"];
+export type Delivery = components["schemas"]["DeliveryWire"] & { chaveNFe: string; criadoEm: string };
 
 export function rejectionReason(delivery: Pick<Delivery, "status" | "motivoRejeicao" | "conferencia">) {
   if (delivery.status !== "REJEITADO") return undefined;
