@@ -1,10 +1,21 @@
 import { Directory, File, Paths } from "expo-file-system";
-import type { CaptureScope, Draft, Shot } from "./capture-drafts";
+import type { CaptureScope, Draft, QueuedCapture, Shot } from "./capture-drafts";
 
 const sessionDirectory = (scope: CaptureScope) => new Directory(Paths.document, "canhotos",
   `conta-${encodeURIComponent(scope.uid)}`, `empresa-${encodeURIComponent(scope.tenantId)}`);
 const slot = (scope: CaptureScope, id?: string) => new Directory(sessionDirectory(scope),
   id ? `entrega-${encodeURIComponent(id)}` : "avulso");
+const exiting = new Set<string>();
+
+export function setCaptureExit(scope: CaptureScope, active: boolean) {
+  const key = sessionDirectory(scope).uri;
+  if (active) exiting.add(key);
+  else exiting.delete(key);
+}
+
+export function captureExitActive(scope: CaptureScope) {
+  return exiting.has(sessionDirectory(scope).uri);
+}
 
 export function readDraft(scope: CaptureScope, id?: string): Draft | null {
   const folder = slot(scope, id);
@@ -26,6 +37,7 @@ export function saveShot(scope: CaptureScope, id: string | undefined, shot: Shot
 }
 
 export function saveDraft(scope: CaptureScope, id: string | undefined, draft: Draft) {
+  if (captureExitActive(scope)) throw new Error("A sessão está sendo encerrada.");
   const folder = slot(scope, id);
   folder.create({ idempotent: true, intermediates: true });
   const pending = new File(folder, "rascunho.tmp");
@@ -56,4 +68,17 @@ export function countCaptureDrafts(scope: CaptureScope) {
 export function clearCaptureDrafts(scope: CaptureScope) {
   const folder = sessionDirectory(scope);
   if (folder.exists) folder.delete();
+}
+
+export function readCaptureQueue(scope: CaptureScope): QueuedCapture[] {
+  const dir = sessionDirectory(scope);
+  if (captureExitActive(scope) || !dir.exists) return [];
+  const queue: QueuedCapture[] = [];
+  for (const item of dir.list()) {
+    if (!(item instanceof Directory) || (item.name !== "avulso" && !item.name.startsWith("entrega-"))) continue;
+    const id = item.name === "avulso" ? undefined : decodeURIComponent(item.name.slice("entrega-".length));
+    const draft = readDraft(scope, id);
+    if (draft && (draft.pending || draft.lastError)) queue.push({ id, draft });
+  }
+  return queue;
 }

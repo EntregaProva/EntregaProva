@@ -11,7 +11,12 @@ export interface Draft {
   pending: boolean;
   linkedAttempt?: { receiver: string; key: string };
   standaloneAttempt?: StandaloneFields & { key: string };
+  attempts?: number;
+  retryAt?: number;
+  lastError?: string;
 }
+
+export interface QueuedCapture { id?: string; draft: Draft }
 
 // A versão web do Expo não captura arquivos e utiliza o portal para a fila web.
 export function readDraft(_scope: CaptureScope, _id?: string): Draft | null { return null; }
@@ -22,3 +27,6 @@ export function preparedDraft(_scope: CaptureScope, _id: string | undefined): Bl
 export function keepPrepared(_scope: CaptureScope, _id: string | undefined, _uri: string) {}
 export function countCaptureDrafts(_scope: CaptureScope) { return 0; }
 export function clearCaptureDrafts(_scope: CaptureScope) {}
+export function readCaptureQueue(_scope: CaptureScope): QueuedCapture[] { return []; }
+export function setCaptureExit(_scope: CaptureScope, _active: boolean) {}
+export function captureExitActive(_scope: CaptureScope) { return false; }
