@@ -1,0 +1,12 @@
+{
+  "testRunner": "command",
+  "commandRunner": {
+    "command": "npm exec -- vitest run tests/unit/nfe-chave.test.ts tests/nfe-key-validation.test.ts tests/security/route-authorization.test.ts tests/contract/proof-access.test.ts"
+  },
+  "mutate": ["src/utils/nfeKeyValidator.ts", "src/services/delivery-state.ts"],
+  "coverageAnalysis": "off",
+  "concurrency": 3,
+  "reporters": ["clear-text", "progress"],
+  "thresholds": { "high": 80, "low": 65, "break": 0 },
+  "timeoutMS": 15000
+}
