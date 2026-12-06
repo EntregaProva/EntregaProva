@@ -6,7 +6,7 @@ on:
         description: Perfil EAS
         required: true
         type: choice
-        options: [preview, play, appstore-preview, appstore]
+        options: [apk, preview, play, appstore-preview, appstore]
 permissions:
   contents: read
 jobs:
@@ -31,7 +31,7 @@ jobs:
         run: |
           test -n "$EXPO_TOKEN" || { echo "Configure EXPO_TOKEN no repositório"; exit 1; }
           case "$PERFIL_EAS" in
-            preview|play) plataforma=android ;;
+            apk|preview|play) plataforma=android ;;
             appstore-preview|appstore) plataforma=ios ;;
             *) exit 2 ;;
           esac
