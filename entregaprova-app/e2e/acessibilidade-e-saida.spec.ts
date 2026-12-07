@@ -2,20 +2,40 @@ import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { registrarCanhotoFixture } from "./canhoto-fixture";
 
-async function entrarComoMotorista(page: Page) {
+async function entrarNoPortal(page: Page, email = "seed-driver-a1@example.test") {
   await page.goto("/");
   await page.getByRole("button", { name: "Acessar plataforma" }).click();
-  await page.getByLabel("E-mail", { exact: true }).fill("seed-driver-a1@example.test");
+  await page.getByLabel("E-mail", { exact: true }).fill(email);
   await page.getByLabel("Senha", { exact: true }).fill("Teste@123");
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(page.getByRole("button", { name: "Sair", exact: true })).toBeVisible();
 }
 
+test("oculta as legendas e conserva o indicador de conexão e os títulos das telas", async ({ page }) => {
+  await entrarNoPortal(page);
+  await expect(page.getByRole("status", { name: "API conectada" })).toBeVisible();
+  await expect(page.locator(".api-status-label")).toHaveCSS("clip-path", "inset(50%)");
+
+  await page.goto("/capturar");
+  await expect(page.getByRole("heading", { name: "Capturar comprovante" })).toBeVisible();
+  await expect(page.getByText(/^jornada 2$/i)).toHaveCount(0);
+  await page.getByRole("button", { name: "Sair", exact: true }).click();
+
+  await expect(page.getByRole("button", { name: "Sair", exact: true })).toHaveCount(0);
+  await entrarNoPortal(page, "seed-operator-a@example.test");
+  await page.goto("/importar");
+  await expect(page.getByRole("heading", { name: "Importar XML" })).toBeVisible();
+  await expect(page.getByText(/^jornada 1$/i)).toHaveCount(0);
+  await page.goto("/conferir");
+  await expect(page.getByRole("heading", { name: "Conferir comprovante" })).toBeVisible();
+  await expect(page.getByText(/^jornada 3$/i)).toHaveCount(0);
+});
+
 test("aplica os temas aos cartões, ao menu e à tabela de entregas", async ({ page, request }) => {
   const destinatario = "Cliente sintético do tema escuro";
   await registrarCanhotoFixture(request, destinatario);
   await page.emulateMedia({ colorScheme: "light" });
-  await entrarComoMotorista(page);
+  await entrarNoPortal(page);
   const sidebar = page.locator(".sidebar");
   const topbar = page.locator(".topbar");
   const metric = page.locator(".overview-metric").first();
@@ -55,7 +75,7 @@ test("aplica os temas aos cartões, ao menu e à tabela de entregas", async ({ p
 });
 
 test("aplica aparência e permite desistir antes de apagar rascunhos na saída", async ({ page, context }) => {
-  await entrarComoMotorista(page);
+  await entrarNoPortal(page);
   const exit = page.getByRole("button", { name: "Sair", exact: true });
 
   await page.setViewportSize({ width: 320, height: 820 });

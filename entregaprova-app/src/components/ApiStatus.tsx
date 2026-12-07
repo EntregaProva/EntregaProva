@@ -58,7 +58,7 @@ export default function ApiStatus() {
   return (
     <div className="api-status" role="status" aria-live="polite" aria-label={TEXTO[status]} title={TEXTO[status]}>
       <span aria-hidden="true" className={"api-dot " + (status === "offline" ? "erro" : status === "carregando" ? "" : status)} />
-      <span className="api-status-text">{TEXTO[status]}</span>
+      <span className="api-status-label">{TEXTO[status]}</span>
     </div>
   );
 }

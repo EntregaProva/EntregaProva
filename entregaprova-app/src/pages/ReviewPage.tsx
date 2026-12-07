@@ -29,7 +29,6 @@ export default function ReviewPage({ onNavigate, deliveryId }: { onNavigate: Nav
     <>
       <section className="welcome">
         <div>
-          <p className="eyebrow">JORNADA 3</p>
           <h1>Conferir comprovante</h1>
           <p className="muted">Compare os dados do XML com a foto enviada e aprove ou rejeite a entrega.</p>
         </div>

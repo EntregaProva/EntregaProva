@@ -122,7 +122,6 @@ export default function CapturePage({ onNavigate, deliveryId, beforeLeave, sessi
     <>
       <section className="welcome">
         <div>
-          <p className="eyebrow">JORNADA 2</p>
           <h1>Capturar comprovante</h1>
           <p className="muted">Tire a foto do canhoto e informe quem recebeu a mercadoria.</p>
         </div>

@@ -63,6 +63,7 @@
       }],
       "expo-font",
       "expo-status-bar",
+      "expo-asset",
       ["expo-audio", {
         "microphonePermission": false,
         "recordAudioAndroid": false,
