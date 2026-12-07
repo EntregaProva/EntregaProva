@@ -238,13 +238,11 @@
 
   .pwa-standalone .topbar { margin-bottom: 16px; }
   .pwa-standalone .top-actions { flex-wrap: wrap; }
-  .pwa-standalone .topbar .api-status-text { display: inline; font-size: 12px; }
 }
 
 @media (max-width: 420px) {
   .main { padding-inline: 12px; }
   .topbar { margin-bottom: 16px; }
-  .topbar .api-status-text { display: none; }
   .overview-welcome { padding: 19px; }
   .overview-welcome-action { width: 100%; justify-content: space-between; }
 }

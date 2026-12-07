@@ -4,12 +4,12 @@
 @media(max-width:850px){.help-card,.profile>div:not(.avatar),.dots{display:none}.profile{justify-content:center}.content-grid{grid-template-columns:1fr}.brand-icon{width:36px}.stats-grid{gap:10px}.stat-card{padding:14px}.welcome h1{font-size:22px}}
 @media(max-width:560px){.welcome{align-items:flex-start;flex-direction:column}.welcome .button{width:100%}.welcome h1{font-size:21px}.stats-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.stat-card{padding:12px}.stat-value{font-size:24px}.stat-label{font-size:10px;white-space:normal;min-height:30px}.stat-foot{font-size:8px}.stat-top{margin-bottom:12px}.trend{font-size:8px;padding:4px}.panel{padding:15px}.panel-heading{gap:8px}.panel-heading h2{font-size:13px}.select-like{font-size:9px;padding:7px}.chart{height:180px}.deliveries-panel{padding:16px 0 0}.deliveries-heading{padding:0 15px 15px;align-items:flex-start;flex-direction:column}.table-actions{width:100%}.table-actions input{flex:1;min-width:0}.table-actions .button{padding:9px}.table-footer{padding:13px 15px;font-size:9px}}
 
-.api-status{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted)}
-.api-dot{width:8px;height:8px;border-radius:50%;background:var(--yellow);flex-shrink:0}
-.api-dot.ok{background:var(--green)}
-.api-dot.erro{background:var(--red)}
+.api-status{position:relative;display:flex;align-items:center}
+.api-status-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.api-dot{width:8px;height:8px;border:2px solid var(--yellow);border-radius:50%;flex-shrink:0}
+.api-dot.ok{background:var(--green);border-color:var(--green)}
+.api-dot.erro{background:var(--red);border-color:var(--red);border-radius:2px;transform:rotate(45deg)}
 .empty-row{text-align:center;padding:28px 21px;color:var(--muted)}
-@media(max-width:560px){.api-status-text{display:none}}
 
 /* --- Login, formulários, estados e alertas --- */
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
@@ -102,7 +102,6 @@
 :root{--blue:#075DBA}
 body{font-size:14px}
 .help-card strong,.help-card p,.profile strong,.profile small,.eyebrow,.button,.button.small,.stat-label,.stat-foot,.trend,.table-actions input,th,td,td strong,td small,.status,.table-footer,footer,.toast,dialog label,.login-card label,.form-panel label{font-size:14px}
-.api-status,.api-status-text{font-size:14px}
 .eyebrow,.stat-foot,.stat-label,.profile small,.table-footer,footer,td small,.dots,.more-btn{color:var(--muted)}
 th{color:var(--muted)}
 .button.primary{background:#075DBA}

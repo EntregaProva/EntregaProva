@@ -86,7 +86,6 @@ export default function ImportXmlPage({ onNavigate }: { onNavigate: (view: View)
     <>
       <section className="welcome">
         <div>
-          <p className="eyebrow">JORNADA 1</p>
           <h1>Importar XML</h1>
           <p className="muted">Envie o XML de uma NF-e 4.00 e atribua a entrega a um motorista.</p>
         </div>
