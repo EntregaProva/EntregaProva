@@ -1,31 +1,8 @@
-import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-
-const api = "http://127.0.0.1:3318/api/v1";
-const auth = `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099"}`;
-const photo = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+lmXQAAAAASUVORK5CYII=", "base64",
-);
+import { api, registrarCanhotoFixture } from "./canhoto-fixture";
 
 test("abre e rejeita um canhoto avulso registrado pelo motorista", async ({ page, request }) => {
-  const login = await request.post(`${auth}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=emulator-key`, {
-    data: { email: "seed-driver-a1@example.test", password: "Teste@123", returnSecureToken: true },
-  });
-  expect(login.ok()).toBe(true);
-  const { idToken } = await login.json();
-  const document = `Canhoto sintético ${randomUUID()}`;
-  const created = await request.post(`${api}/deliveries/proofs`, {
-    headers: { Authorization: `Bearer ${idToken}`, "Idempotency-Key": randomUUID() },
-    multipart: {
-      identificacaoDocumento: document,
-      destinatario: "Cliente sintético",
-      recebedorNome: "Recebedor sintético",
-      dataHoraEntrega: new Date().toISOString(),
-      file: { name: "sintetico.png", mimeType: "image/png", buffer: photo },
-    },
-  });
-  expect(created.status()).toBe(200);
-  const { id } = await created.json();
+  const { id, idToken } = await registrarCanhotoFixture(request);
 
   await page.goto("/");
   await page.getByRole("button", { name: "Acessar plataforma" }).click();

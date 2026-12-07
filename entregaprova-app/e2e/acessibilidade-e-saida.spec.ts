@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { registrarCanhotoFixture } from "./canhoto-fixture";
 
 async function entrarComoMotorista(page: Page) {
   await page.goto("/");
@@ -10,7 +11,9 @@ async function entrarComoMotorista(page: Page) {
   await expect(page.getByRole("button", { name: "Sair", exact: true })).toBeVisible();
 }
 
-test("aplica os temas aos cartões, ao menu e à tabela de entregas", async ({ page }) => {
+test("aplica os temas aos cartões, ao menu e à tabela de entregas", async ({ page, request }) => {
+  const destinatario = "Cliente sintético do tema escuro";
+  await registrarCanhotoFixture(request, destinatario);
   await page.emulateMedia({ colorScheme: "light" });
   await entrarComoMotorista(page);
   const sidebar = page.locator(".sidebar");
@@ -30,6 +33,7 @@ test("aplica os temas aos cartões, ao menu e à tabela de entregas", async ({ p
   }
   await expect(topbar).toHaveCSS("background-color", "rgb(17, 25, 37)");
   await expect(page.locator(".overview-welcome")).toHaveCSS("background-color", "rgb(23, 35, 55)");
+  await expect(recent.getByText(destinatario, { exact: true }).first()).toBeVisible();
   expect((await new AxeBuilder({ page }).include([".sidebar", ".main"]).withRules(["color-contrast"]).analyze()).violations)
     .toEqual([]);
 
