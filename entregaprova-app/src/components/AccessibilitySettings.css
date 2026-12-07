@@ -5,7 +5,7 @@
   min-width: 0;
   min-height: 48px;
   padding-inline: .65rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: .5rem;
   background: var(--surface, #fff);
   color: var(--text);
@@ -22,12 +22,26 @@
 }
 
 :root {
-  --surface: #fff;
-  --panel-tint: #f7f9fc;
-  --focus: #1d4ed8;
-  --status-good: #146039;
-  --status-wait: #754800;
-  --status-error: #962329;
+  color-scheme: light;
+  --navy: light-dark(#102a56, #eef4ff);
+  --text: light-dark(#243247, #e4ecf8);
+  --muted: light-dark(#536174, #aebdd0);
+  --bg: light-dark(#f4f7fb, #111925);
+  --surface: light-dark(#fff, #172337);
+  --panel-tint: light-dark(#f7f9fc, #223049);
+  --line: light-dark(#e1e8f0, #3b4c65);
+  --control-line: light-dark(#c0cddd, #788ca8);
+  --accent: light-dark(#075dba, #95c4ff);
+  --accent-tint: light-dark(#eaf3ff, #213a59);
+  --focus: light-dark(#1d4ed8, #ffd754);
+  --status-good: light-dark(#146039, #9be6bd);
+  --status-good-tint: light-dark(#e9f7ef, #20392f);
+  --status-wait: light-dark(#754800, #ffdb82);
+  --status-wait-tint: light-dark(#fff5df, #3b3021);
+  --status-error: light-dark(#962329, #ffbec2);
+  --status-error-tint: light-dark(#fff0ef, #462a37);
+  --violet: light-dark(#6444b5, #d1baff);
+  --violet-tint: light-dark(#f2efff, #362e52);
   --vision-mix: 80%;
 }
 :root[data-vision-strength="mild"] { --vision-mix: 45%; }
@@ -37,26 +51,24 @@
 :root[data-vision="tritan"] { --vision-good: #11574a; --vision-wait: #562783; --vision-error: #8a2a1e; }
 :root[data-vision="gray"] { --vision-good: #292929; --vision-wait: #4d4d4d; --vision-error: #172033; }
 
-:root[data-appearance="dark"] { color-scheme: dark; }
 :root[data-appearance="dark"],
 :root[data-appearance="contrast"] {
-  --navy: #f4f7ff; --text: #f4f7ff; --muted: #cbd5e1;
-  --bg: #111925; --surface: #172337; --panel-tint: #223049; --line: #71819a;
-  --focus: #ffd754; --status-good: #9be6bd; --status-wait: #ffdb82; --status-error: #ffbec2;
+  color-scheme: dark;
+  --brand-filter: brightness(0) invert(1);
 }
 @media (prefers-color-scheme: dark) {
   :root:is([data-appearance="auto"], :not([data-appearance])) {
     color-scheme: dark;
-    --navy: #f4f7ff; --text: #f4f7ff; --muted: #cbd5e1;
-    --bg: #111925; --surface: #172337; --panel-tint: #223049; --line: #71819a;
-    --focus: #ffd754; --status-good: #9be6bd; --status-wait: #ffdb82; --status-error: #ffbec2;
+    --brand-filter: brightness(0) invert(1);
   }
 }
 :root[data-appearance="contrast"] {
-  color-scheme: dark;
   --surface: #000; --bg: #000; --panel-tint: #111; --line: #fff;
+  --accent: #fff; --accent-tint: #111; --control-line: #fff;
   --navy: #fff; --text: #fff; --muted: #f4f4f4;
   --status-good: #fff; --status-wait: #fff; --status-error: #fff;
+  --status-good-tint: #111; --status-wait-tint: #111; --status-error-tint: #111;
+  --violet: #fff; --violet-tint: #111;
 }
 @media (prefers-contrast: more) {
   :root:is([data-appearance="auto"], :not([data-appearance])) {
@@ -79,14 +91,17 @@
 .status.danger-status { border-style: double; }
 .status.warning { border-style: dashed; }
 .status.success { border-width: 2px; }
-.sidebar, .main :is(.panel, .stat-card, .state-box, .review-side, select, textarea), .login-wrap .panel {
-  background-color: var(--surface);
+.main .button:where(:not(.primary, .secondary, .danger-button)) {
+  border-color: var(--control-line);
+  background: var(--panel-tint);
   color: var(--text);
 }
-.main :is(thead, .button.secondary, input:not([type="file"])) { background-color: var(--panel-tint); color: var(--text); }
-.main :is(.review-facts dt, td, th, footer, .table-footer), .sidebar .nav-item { color: var(--muted); }
-.main .delivery-detail-link, .sidebar .nav-item.active { color: var(--navy); }
-:root[data-appearance="contrast"] .button.primary { background: #fff; color: #000; }
+.main .button:where(:not(.primary, .secondary, .danger-button)):hover {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+:is(.main, dialog) :is(input, textarea)::placeholder { color: var(--muted); opacity: 1; }
+:root[data-appearance="contrast"] :is(.button.primary, .overview-welcome-action) { background: #fff; color: #000; }
 :root :is(button, a, input, select, textarea):focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto !important; }

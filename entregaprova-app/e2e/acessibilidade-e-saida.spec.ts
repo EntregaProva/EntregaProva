@@ -1,14 +1,62 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { registrarCanhotoFixture } from "./canhoto-fixture";
 
-test("aplica aparência e permite desistir antes de apagar rascunhos na saída", async ({ page, context }) => {
+async function entrarComoMotorista(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Acessar plataforma" }).click();
   await page.getByLabel("E-mail", { exact: true }).fill("seed-driver-a1@example.test");
   await page.getByLabel("Senha", { exact: true }).fill("Teste@123");
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Sair", exact: true })).toBeVisible();
+}
+
+test("aplica os temas aos cartões, ao menu e à tabela de entregas", async ({ page, request }) => {
+  const destinatario = "Cliente sintético do tema escuro";
+  await registrarCanhotoFixture(request, destinatario);
+  await page.emulateMedia({ colorScheme: "light" });
+  await entrarComoMotorista(page);
+  const sidebar = page.locator(".sidebar");
+  const topbar = page.locator(".topbar");
+  const metric = page.locator(".overview-metric").first();
+  const recent = page.getByRole("region", { name: "Entregas recentes" });
+  const actions = page.getByRole("complementary", { name: "Ações da sua rotina" });
+  const trigger = page.getByRole("button", { name: "Acessibilidade" });
+  const settings = page.getByRole("dialog", { name: "Acessibilidade" });
+  await expect(metric).toHaveCSS("background-color", "rgb(255, 255, 255)");
+
+  await trigger.click();
+  await settings.getByLabel("Aparência").selectOption("dark");
+  await settings.getByRole("button", { name: "Fechar" }).click();
+  for (const surface of [sidebar, metric, recent, actions]) {
+    await expect(surface).toHaveCSS("background-color", "rgb(23, 35, 55)");
+  }
+  await expect(topbar).toHaveCSS("background-color", "rgb(17, 25, 37)");
+  await expect(page.locator(".overview-welcome")).toHaveCSS("background-color", "rgb(23, 35, 55)");
+  await expect(recent.getByText(destinatario, { exact: true }).first()).toBeVisible();
+  expect((await new AxeBuilder({ page }).include([".sidebar", ".main"]).withRules(["color-contrast"]).analyze()).violations)
+    .toEqual([]);
+
+  await page.getByRole("button", { name: "Ver lista completa" }).click();
+  await expect(page.locator(".deliveries-panel")).toHaveCSS("background-color", "rgb(23, 35, 55)");
+  await expect(page.locator(".deliveries-panel thead")).toHaveCSS("background-color", "rgb(34, 48, 73)");
+  await expect(page.locator(".stat-icon.green-bg")).toHaveCSS("background-color", "rgb(32, 57, 47)");
+  await page.reload();
+  await expect(page.locator(".sidebar")).toHaveCSS("background-color", "rgb(23, 35, 55)");
+
+  await trigger.click();
+  await settings.getByLabel("Aparência").selectOption("contrast");
+  await expect(settings).toHaveCSS("background-color", "rgb(0, 0, 0)");
+  await settings.getByLabel("Aparência").selectOption("auto");
+  await settings.getByRole("button", { name: "Fechar" }).click();
+  await expect(sidebar).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(sidebar).toHaveCSS("background-color", "rgb(23, 35, 55)");
+});
+
+test("aplica aparência e permite desistir antes de apagar rascunhos na saída", async ({ page, context }) => {
+  await entrarComoMotorista(page);
   const exit = page.getByRole("button", { name: "Sair", exact: true });
-  await expect(exit).toBeVisible();
 
   await page.setViewportSize({ width: 320, height: 820 });
   await page.getByRole("button", { name: "Acessibilidade" }).click();
