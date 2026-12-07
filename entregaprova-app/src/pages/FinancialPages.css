@@ -28,9 +28,9 @@
   min-width: 0;
   width: 100%;
   min-height: 42px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: 8px;
-  background: #fff;
+  background: var(--panel-tint);
   color: var(--text);
   font: inherit;
   padding: 8px 10px;
