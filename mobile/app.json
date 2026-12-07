@@ -3,13 +3,14 @@
     "name": "EntregaProva",
     "slug": "entregaprova",
     "owner": "joaovpsantoss-team",
-    "version": "0.1.0",
+    "version": "0.3.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
     "scheme": "entregaprova",
     "android": {
       "package": "com.entregaprova.mobile",
+      "versionCode": 5,
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",

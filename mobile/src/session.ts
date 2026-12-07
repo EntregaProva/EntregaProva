@@ -7,10 +7,13 @@ const defaultProject = "entregaprova";
 const projectId = process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID || defaultProject;
 const apiKey = process.env.EXPO_PUBLIC_FIREBASE_API_KEY;
 const emulatorUrl = process.env.EXPO_PUBLIC_AUTH_EMULATOR_URL;
+const localQa = process.env.EXPO_PUBLIC_VARIANT === "qa-local" &&
+  projectId === "demo-entregaprova" && emulatorUrl === "http://127.0.0.1:9099";
+const useEmulator = Boolean(emulatorUrl) && (__DEV__ || localQa);
 let authPromise: Promise<Auth> | undefined;
 
 async function loadOptions(): Promise<FirebaseOptions> {
-  if (apiKey || (__DEV__ && emulatorUrl)) return { apiKey: apiKey || "emulator-key", projectId };
+  if (apiKey || useEmulator) return { apiKey: apiKey || "emulator-key", projectId };
   if (projectId !== defaultProject) throw new Error("Configure a chave pública do Firebase no ambiente do app.");
 
   return withTimeout(async signal => {
@@ -26,7 +29,7 @@ export function getMobileAuth() {
   authPromise ??= loadOptions().then(options => {
     const auth = initializeAuth(initializeApp(options), { persistence });
     auth.languageCode = "pt-BR";
-    if (__DEV__ && emulatorUrl) connectAuthEmulator(auth, emulatorUrl, { disableWarnings: true });
+    if (useEmulator && emulatorUrl) connectAuthEmulator(auth, emulatorUrl, { disableWarnings: true });
     return auth;
   }).catch((error: unknown) => {
     authPromise = undefined;

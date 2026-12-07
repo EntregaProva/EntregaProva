@@ -125,4 +125,4 @@ O teste local de 10 segundos com k6 confirmou os nove envios e seus nove retries
 
 O APK Android de teste da onda 4 foi compilado em caminho curto no Windows, instalou e abriu o login no emulador x86_64. Usa certificado de debug com esquema v2, Target API 36 e passou na verificação de alinhamento ZIP de 16 KB. A validação de ARM64, assinatura de distribuição, qualidade da câmera e integração em aparelho físico permanece pendente.
 
-O processamento de exclusão foi testado com conta sintética, incluindo repetição idempotente e revogação. O comando permite aplicar somente em emuladores locais. A limpeza de fotos no storage permanece em simulação via CLI até a aprovação da política e do tratamento de bloqueios de guarda.
+O processamento de exclusão foi testado com conta sintética, incluindo repetição idempotente e revogação. Em produção, exige decisão individual vigente e operação autorizada. A limpeza de fotos no storage permanece em simulação via CLI até a classificação de guarda por comprovante. [Retenção e exclusão](privacidade-retencao.md)

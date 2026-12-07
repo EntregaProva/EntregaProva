@@ -2,12 +2,26 @@
 
 | Perfil | Binário | Uso |
 |---|---|---|
+| `apk` | APK assinado pelo EAS | Atualiza a instalação existente com a mesma assinatura e se conecta à API publicada |
+| `qa-local` | APK interno de homologação local | Contas sintéticas e emuladores via `adb reverse`, com identificador separado |
 | `preview` | APK assinado | Android interno em homologação e aparelhos gerenciados |
 | `appstore-preview` | IPA de distribuição App Store | TestFlight com conta e dados de homologação |
 | `play` | AAB assinado | Faixas de testes e publicação na Play Console |
 | `appstore` | IPA de distribuição App Store | Canal organizacional ou App Store |
 
 O workflow **Preparar binário mobile** é manual e usa a conta EAS via `EXPO_TOKEN`. Os certificados Apple e as chaves Android ficam no provedor de assinatura. Antes de enfileirar uma build, associe as credenciais organizacionais aos identificadores do perfil e configure as variáveis públicas de cada ambiente EAS. O workflow não submete a build às lojas.
+
+## Homologação local Android
+
+O APK `com.entregaprova.mobile.homolog` usa somente o projeto `demo-entregaprova`. Suba Auth, Firestore, Storage e o backend conforme o README. Com o Android conectado via USB ou no emulador, rode:
+
+```powershell
+$adb = "$env:ANDROID_HOME/platform-tools/adb.exe"
+& $adb reverse tcp:3000 tcp:3000
+& $adb reverse tcp:9099 tcp:9099
+```
+
+Instale o APK de homologação, use uma conta sintética e verifique a captura, a retomada após falha de rede e a confirmação de envio. O manifesto permite HTTP somente em loopback para esse perfil. O APK da API publicada usa o identificador `com.entregaprova.mobile`.
 
 ## Validação do APK
 

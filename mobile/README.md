@@ -7,7 +7,7 @@ App Expo para Android com a identidade visual do EntregaProva. A jornada inicial
 3. Confira a foto e o nome sugerido. O nome pode ser digitado ou corrigido a qualquer momento antes do envio.
 4. Envie o comprovante. A entrega passa a aguardar conferência.
 
-O ML Kit lê a foto original no Android e procura um nome junto ao rótulo do recebedor. A precisão depende da legibilidade do canhoto, especialmente de texto manuscrito. Antes do envio, o app converte a imagem para JPEG e valida o tamanho de até 300.000 bytes. Se não couber, o app pede outra foto. O envio usa a API existente e exige conexão. Quando a API informar que o upload está em andamento ou que a reserva mudou, use **Tentar novamente** para reenviar o mesmo comprovante com a mesma chave de idempotência.
+O ML Kit lê a foto original no Android e procura um nome junto ao rótulo do recebedor. A precisão depende da legibilidade do canhoto, especialmente de texto manuscrito. Antes do envio, o app converte a imagem para JPEG e valida o tamanho de até 300.000 bytes. Se cair a conexão, o app guarda o arquivo preparado e a chave de envio no aparelho. A fila retoma quando a conexão volta ou o aplicativo retorna ao primeiro plano. O painel mostra as confirmações e permite tentar enviar agora.
 
 ## Desenvolvimento
 
