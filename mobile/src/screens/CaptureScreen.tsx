@@ -9,7 +9,7 @@ import { messageFor, sendProof, sendStandaloneProof, type Delivery } from "../ap
 import { ApiError, proofAttempt } from "../delivery-contract";
 import { discardPhoto, preparePhoto, readReceipt } from "../photo";
 import { captureDate, captureDateLabel, documentFields, standaloneAttempt, type StandaloneFields } from "../standalone-receipt";
-import { Button, colors, ErrorBox, Field, Loading, ui } from "../ui";
+import { Button, ErrorBox, Field, Loading, useUi } from "../ui";
 import {
   clearDraft, keepPrepared, preparedDraft, readDraft, saveDraft, saveShot,
   type CaptureScope, type Draft, type Shot,
@@ -24,6 +24,7 @@ type CaptureProps = {
 };
 
 export default function CaptureScreen({ user, tenantId, delivery, onBack, onComplete }: CaptureProps) {
+  const { ui } = useUi();
   const [scope] = useState<CaptureScope>(() => ({ uid: user.uid, tenantId }));
   const id = delivery?.id;
   const [draft, setDraft] = useState(() => {
@@ -71,6 +72,7 @@ function TakePicture({ onBack, onPicture, allowScan, captureError, haptics, setH
   onBack: () => void; onPicture: (shot: Shot, document: string) => void; allowScan: boolean;
   captureError: string; haptics: boolean; setHaptics: (value: boolean) => void;
 }) {
+  const { ui, colors } = useUi();
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const ref = useRef<CameraView>(null);
   const [ready, setReady] = useState(false);
@@ -146,7 +148,7 @@ function TakePicture({ onBack, onPicture, allowScan, captureError, haptics, setH
   if (!permission) return <Loading label="Verificando acesso à câmera..." />;
   if (!permission.granted) {
     return (
-      <View style={ui.center}>
+      <ScrollView style={ui.fill} contentContainerStyle={[ui.content, styles.permission]}>
         <Text accessibilityRole="header" style={ui.heading}>Acesso à câmera</Text>
         <Text style={ui.muted}>Permita que o EntregaProva fotografe o canhoto.</Text>
         {guidance ? <ErrorBox>{guidance}</ErrorBox> : null}
@@ -156,17 +158,17 @@ function TakePicture({ onBack, onPicture, allowScan, captureError, haptics, setH
         }} />
         {gallery}
         <Button label="Voltar" secondary onPress={onBack} />
-      </View>
+      </ScrollView>
     );
   }
 
   return (
-    <View style={ui.fill}>
+    <ScrollView style={ui.fill} contentContainerStyle={styles.captureContent}>
       <View style={[ui.content, { paddingVertical: 12 }]}>
         <Text accessibilityRole="header" style={ui.heading}>Enquadre o canhoto</Text>
         <Text style={ui.muted}>Mantenha o texto legível e evite sombras.</Text>
       </View>
-      <View style={styles.camera}>
+      <View style={[styles.camera, { backgroundColor: colors.camera }]}>
         <CameraView ref={ref} style={StyleSheet.absoluteFill} facing="back" mode="picture"
           barcodeScannerSettings={{ barcodeTypes: ["code128", "qr"] }}
           onBarcodeScanned={scan ? ({ data }) => {
@@ -180,7 +182,7 @@ function TakePicture({ onBack, onPicture, allowScan, captureError, haptics, setH
             setReady(false);
             setError("A câmera está indisponível. Volte e abra a captura novamente.");
           }} />
-        <View pointerEvents="none" style={styles.guide} />
+        <View pointerEvents="none" style={[styles.guide, { borderColor: colors.guide }]} />
       </View>
       <View style={ui.content}>
         {guidance ? <ErrorBox>{guidance}</ErrorBox> : null}
@@ -194,7 +196,7 @@ function TakePicture({ onBack, onPicture, allowScan, captureError, haptics, setH
           <Switch accessibilityLabel="Vibração na captura" value={haptics} onValueChange={setHaptics} /></View>
         <Button label="Voltar" secondary onPress={onBack} disabled={taking} />
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -202,6 +204,7 @@ function ReviewShot({ scope, draft, user, delivery, onBack, onRetake, onComplete
   scope: CaptureScope; draft: Draft; onRetake: () => void; captureError: string;
   notify: (type: Haptics.NotificationFeedbackType) => void;
 }) {
+  const { ui, colors } = useUi();
   const { shot } = draft;
   const id = delivery?.id;
   const [receiver, setReceiver] = useState(draft.receiver);
@@ -326,7 +329,7 @@ function ReviewShot({ scope, draft, user, delivery, onBack, onRetake, onComplete
     <ScrollView style={ui.fill} contentContainerStyle={ui.content} keyboardShouldPersistTaps="handled">
       <Text accessibilityRole="header" style={ui.title}>Conferir comprovante</Text>
       <View style={ui.card}>
-        <Image source={{ uri: shot.uri }} style={styles.preview} resizeMode="contain" accessibilityLabel="Foto do canhoto a enviar" />
+        <Image source={{ uri: shot.uri }} style={[styles.preview, { backgroundColor: colors.background }]} resizeMode="contain" accessibilityLabel="Foto do canhoto a enviar" />
         <Text style={ui.muted}>{ocrStatus}</Text>
         <Field label="Nome do recebedor" maxLength={200} autoCapitalize="words" value={receiver} editable={!busy && !retrySameProof}
           onChangeText={value => { edited.current.receiver = true; setReceiver(value); }} />
@@ -350,7 +353,9 @@ function ReviewShot({ scope, draft, user, delivery, onBack, onRetake, onComplete
 }
 
 const styles = StyleSheet.create({
-  camera: { flex: 1, minHeight: 200, backgroundColor: colors.navy, alignItems: "center", justifyContent: "center" },
-  guide: { width: "88%", height: "54%", borderWidth: 2, borderColor: colors.white, borderRadius: 15 },
-  preview: { width: "100%", height: 230, backgroundColor: colors.bg, borderRadius: 8 },
+  captureContent: { flexGrow: 1 },
+  permission: { flexGrow: 1, justifyContent: "center" },
+  camera: { flex: 1, minHeight: 200, alignItems: "center", justifyContent: "center" },
+  guide: { width: "88%", height: "54%", borderWidth: 2, borderRadius: 15 },
+  preview: { width: "100%", height: 230, borderRadius: 8 },
 });

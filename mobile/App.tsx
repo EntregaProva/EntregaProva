@@ -14,25 +14,33 @@ import OverviewScreen from "./src/screens/OverviewScreen";
 import DeliveriesScreen, { DeliveryDetail } from "./src/screens/DeliveriesScreen";
 import CaptureScreen from "./src/screens/CaptureScreen";
 import CaptureHomeScreen from "./src/screens/CaptureHomeScreen";
-import { Button, ErrorBox, Loading, Logo, ui } from "./src/ui";
+import { Button, ErrorBox, Loading, Logo, useUi } from "./src/ui";
+import { AccessibilityProvider, useAccessibility } from "./src/accessibility-context";
+import AccessibilitySettings from "./src/components/AccessibilitySettings";
 import { clearCaptureDrafts, countCaptureDrafts, setCaptureExit } from "./src/capture-drafts";
 import { useProofOutbox } from "./src/use-proof-outbox";
 
 type Account = { kind: "loading" } | { kind: "signedOut" } | { kind: "driver"; user: User; tenantId: string } | { kind: "blocked"; reason: string };
 
 export default function App() {
+  return <SafeAreaProvider><AccessibilityProvider><AppContent /></AccessibilityProvider></SafeAreaProvider>;
+}
+
+function AppContent() {
+  const { ready, theme } = useAccessibility();
+  const { ui } = useUi();
   const [fontsLoaded, fontError] = useFonts({ Poppins_400Regular, Poppins_600SemiBold, Poppins_700Bold });
   return (
-    <SafeAreaProvider>
-      <SafeAreaView style={ui.fill}>
-        <StatusBar style="dark" />
-        {fontsLoaded || fontError ? <Session /> : <Loading label="Carregando EntregaProva..." />}
-      </SafeAreaView>
-    </SafeAreaProvider>
+    <SafeAreaView style={ui.fill}>
+      <StatusBar style={theme.statusBar} />
+      {ready && (fontsLoaded || fontError) ? <Session /> : <Loading label="Carregando EntregaProva..." />}
+      {ready && <AccessibilitySettings />}
+    </SafeAreaView>
   );
 }
 
 function Session() {
+  const { ui } = useUi();
   const [auth, setAuth] = useState<Auth | null>(null);
   const [account, setAccount] = useState<Account>({ kind: "loading" });
   const [error, setError] = useState("");
@@ -130,6 +138,7 @@ function Session() {
 function DriverApp({ user, tenantId, onSignOut, error, leaving }: {
   user: User; tenantId: string; onSignOut: () => void; error: string; leaving: boolean;
 }) {
+  const { ui } = useUi();
   const [screen, setScreen] = useState<DriverScreen>({ kind: "overview" });
   const [notice, setNotice] = useState("");
   const [created, setCreated] = useState<Delivery>();

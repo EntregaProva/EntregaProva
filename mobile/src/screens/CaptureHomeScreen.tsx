@@ -1,7 +1,8 @@
 import { ScrollView, Text, View } from "react-native";
-import { Button, ui } from "../ui";
+import { Button, useUi } from "../ui";
 
 export default function CaptureHomeScreen({ onScan, onEligible }: { onScan: () => void; onEligible: () => void }) {
+  const { ui } = useUi();
   return (
     <ScrollView style={ui.fill} contentContainerStyle={ui.content}>
       <Text accessibilityRole="header" style={ui.title}>Capturar comprovante</Text>

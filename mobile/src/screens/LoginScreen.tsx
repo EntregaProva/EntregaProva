@@ -2,9 +2,11 @@ import { useState } from "react";
 import { Linking, ScrollView, Text, View } from "react-native";
 import { FirebaseError } from "@firebase/app";
 import { signInWithEmailAndPassword, type Auth } from "@firebase/auth";
-import { Button, ErrorBox, Field, Logo, ui } from "../ui";
+import { Button, ErrorBox, Field, Logo, useUi } from "../ui";
+import { AccessibilityTrigger } from "../components/AccessibilitySettings";
 
 export default function LoginScreen({ auth }: { auth: Auth }) {
+  const { ui } = useUi();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -33,7 +35,7 @@ export default function LoginScreen({ auth }: { auth: Auth }) {
     <ScrollView style={ui.fill} contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }} keyboardShouldPersistTaps="handled">
       <View style={ui.content}>
         <View style={ui.card}>
-          <Logo />
+          <View style={[ui.row, { flexWrap: "wrap" }]}><Logo /><AccessibilityTrigger /></View>
           <Text accessibilityRole="header" style={ui.title}>Entrar</Text>
           <Text style={ui.muted}>Acompanhe suas entregas e registre os comprovantes em campo.</Text>
           <Field label="E-mail" keyboardType="email-address" autoCapitalize="none" autoComplete="email"
