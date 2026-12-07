@@ -14,7 +14,7 @@ export default defineConfig({
       handler(_options, bundle) {
         const template = readFileSync(new URL("./src/service-worker.js", import.meta.url), "utf8");
         const files = [
-          "/", "/manifest.json", "/logo-entregaprova.png",
+          "/", "/conta.html", "/manifest.json", "/logo-entregaprova.png",
           ...["icons", "fonts"].flatMap((directory) =>
             readdirSync(new URL(`./public/${directory}/`, import.meta.url), { withFileTypes: true })
               .filter((entry) => entry.isFile()).map((entry) => `/${directory}/${entry.name}`),
