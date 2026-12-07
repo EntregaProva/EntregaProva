@@ -3,11 +3,12 @@ import { Linking, Modal, ScrollView, Text } from "react-native";
 import { EmailAuthProvider, reauthenticateWithCredential, type User } from "@firebase/auth";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { accountDeletion, type AccountDeletion } from "../api";
-import { Button, ErrorBox, Field, ui } from "../ui";
+import { Button, ErrorBox, Field, useUi } from "../ui";
 
 const statuses = { RECEBIDA: "Solicitação recebida", EM_ANALISE: "Em análise", CONCLUIDA: "Concluída" };
 
 export default function AccountPrivacy({ user, visible, close }: { user: User; visible: boolean; close: () => void }) {
+  const { ui } = useUi();
   const fetching = useRef(false);
   const [password, setPassword] = useState("");
   const [result, setResult] = useState<AccountDeletion | null>(null);

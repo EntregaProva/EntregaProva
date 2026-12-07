@@ -4,24 +4,14 @@ import { setStringAsync } from "expo-clipboard";
 import type { User } from "@firebase/auth";
 import { canCapture, getDelivery, listDeliveries, messageFor, type Delivery, type DeliveryStatus } from "../api";
 import { deliveryTitle, rejectionReason } from "../delivery-contract";
-import { Button, colors, ErrorBox, Loading, ui } from "../ui";
-
-const statusText: Record<DeliveryStatus, [string, string, string]> = {
-  PENDENTE: ["Aguardando comprovante", "#FFF4D8", "#805A00"],
-  COMPROVADO: ["Aguardando conferência", "#EAF3FF", "#075DBA"],
-  CONFERIDO: ["Conferida", "#E5F8EE", colors.green],
-  REJEITADO: ["Comprovante rejeitado", "#FDEAEA", colors.red],
-};
-
-export function DeliveryStatusBadge({ status }: { status: DeliveryStatus }) {
-  const [label, backgroundColor, color] = statusText[status] ?? [status, colors.pale, colors.navy];
-  return <Text style={[ui.label, { alignSelf: "flex-start", paddingHorizontal: 9, paddingVertical: 4, borderRadius: 6, color, backgroundColor }]}>{label}</Text>;
-}
+import { Button, ErrorBox, Loading, useUi } from "../ui";
+import { DeliveryStatusBadge } from "../components/StatusBadge";
 
 export default function DeliveriesScreen({ user, onOpen, notice = "", created, status, onStatus, onBack }: {
   user: User; onOpen: (delivery: Delivery) => void; notice?: string; created?: Delivery;
   status?: DeliveryStatus; onStatus?: (status: "PENDENTE" | "REJEITADO") => void; onBack?: () => void;
 }) {
+  const { ui, colors } = useUi();
   const [items, setItems] = useState<Delivery[]>(() => created ? [created] : []);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -61,7 +51,7 @@ export default function DeliveriesScreen({ user, onOpen, notice = "", created, s
               <Button label="Rejeitadas" secondary={status !== "REJEITADO"} onPress={() => onStatus("REJEITADO")} />
             </View>
           ) : <Text style={ui.muted}>Consulte suas entregas e registre os comprovantes.</Text>}
-          {notice ? <Text accessibilityRole="alert" style={[ui.label, { color: colors.green }]}>{notice}</Text> : null}
+          {notice ? <Text accessibilityRole="alert" style={[ui.label, { color: colors.good }]}>{notice}</Text> : null}
           {error ? <><ErrorBox>{error}</ErrorBox><Button label="Tentar novamente" secondary onPress={() => reload(null)} /></> : null}
         </View>
       }
@@ -72,7 +62,7 @@ export default function DeliveriesScreen({ user, onOpen, notice = "", created, s
         const reason = rejectionReason(item);
         return (
           <Pressable accessibilityRole="button" onPress={() => onOpen(item)}
-            style={({ pressed }) => [ui.card, pressed && { borderColor: colors.blue, backgroundColor: colors.pale }]}>
+            style={({ pressed }) => [ui.card, pressed && { borderColor: colors.accent, backgroundColor: colors.accentTint }]}>
             <Text style={ui.heading}>{deliveryTitle(item)}</Text>
             <Text style={ui.text}>{item.destinatario || "Destinatário não informado"}</Text>
             <DeliveryStatusBadge status={item.status} />
@@ -86,6 +76,7 @@ export default function DeliveriesScreen({ user, onOpen, notice = "", created, s
 }
 
 function AccessKey({ value }: { value: string }) {
+  const { ui, colors } = useUi();
   const [state, setState] = useState<"idle" | "copying" | "copied" | "failed">("idle");
   const canCopy = /^\d{44}$/.test(value);
 
@@ -112,8 +103,8 @@ function AccessKey({ value }: { value: string }) {
       </View>
       <Text selectable style={ui.muted}>{value}</Text>
       <View accessibilityLiveRegion="polite">
-        {state === "copied" ? <Text style={[ui.muted, { color: colors.green }]}>Chave copiada</Text> : null}
-        {state === "failed" ? <Text style={[ui.muted, { color: colors.red }]}>Não foi possível copiar a chave.</Text> : null}
+        {state === "copied" ? <Text style={[ui.muted, { color: colors.good }]}>Chave copiada</Text> : null}
+        {state === "failed" ? <Text style={[ui.muted, { color: colors.error }]}>Não foi possível copiar a chave.</Text> : null}
       </View>
     </View>
   );
@@ -122,6 +113,7 @@ function AccessKey({ value }: { value: string }) {
 export function DeliveryDetail({ user, initial, onBack, onCapture }: {
   user: User; initial: Delivery; onBack: () => void; onCapture: (delivery: Delivery) => void;
 }) {
+  const { ui } = useUi();
   const [delivery, setDelivery] = useState(initial);
   const [error, setError] = useState("");
   const [photoFailed, setPhotoFailed] = useState(false);

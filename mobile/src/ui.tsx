@@ -1,68 +1,92 @@
-import type { ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View,
   type TextInputProps,
 } from "react-native";
+import { useAccessibility } from "./accessibility-context";
 
-export const colors = {
-  navy: "#102A56", blue: "#086AD8", pale: "#EAF3FF", bg: "#F4F7FB",
-  text: "#243247", muted: "#536174", line: "#E1E8F0",
-  green: "#168153", red: "#A12222", white: "#FFFFFF",
-};
-
-export const ui = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: colors.bg },
+const logo = require("../assets/logo.png");
+const styles = StyleSheet.create({
   content: { width: "100%", maxWidth: 640, alignSelf: "center", padding: 18, gap: 16 },
-  title: { fontFamily: "Poppins_700Bold", fontSize: 26, color: colors.navy, lineHeight: 34 },
-  heading: { fontFamily: "Poppins_600SemiBold", fontSize: 17, color: colors.navy },
-  text: { fontFamily: "Poppins_400Regular", fontSize: 14, color: colors.text, lineHeight: 22 },
-  muted: { fontFamily: "Poppins_400Regular", fontSize: 13, color: colors.muted, lineHeight: 21 },
-  label: { fontFamily: "Poppins_600SemiBold", fontSize: 13, color: colors.navy },
-  card: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 14, padding: 16, gap: 10 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
   logo: { width: 154, height: 40 },
+  compactLogo: { width: 110, height: 36 },
+  button: { minHeight: 48, borderWidth: 1, borderRadius: 10, alignItems: "center", justifyContent: "center",
+    paddingVertical: 10, paddingHorizontal: 16 },
+  input: { borderWidth: 1, minHeight: 48, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10 },
+  alert: { padding: 12, borderRadius: 9, borderWidth: 1 },
 });
 
-const styles = StyleSheet.create({
-  button: { minHeight: 48, borderRadius: 10, alignItems: "center", justifyContent: "center", paddingVertical: 10, paddingHorizontal: 16, backgroundColor: colors.blue },
-  secondary: { backgroundColor: colors.pale },
-  disabled: { opacity: 0.5 },
-  buttonText: { color: colors.white, fontFamily: "Poppins_600SemiBold", fontSize: 14, textAlign: "center" },
-  secondaryText: { color: colors.navy },
-  input: { backgroundColor: colors.white, borderColor: "#CDD7E4", borderWidth: 1, minHeight: 48, borderRadius: 8,
-    paddingHorizontal: 12, paddingVertical: 10, color: colors.text, fontFamily: "Poppins_400Regular", fontSize: 15 },
-  alert: { padding: 12, borderRadius: 9, backgroundColor: "#FFF1F1", borderColor: "#F3CDCD", borderWidth: 1 },
-});
+export function useUi() {
+  const { theme } = useAccessibility();
+  const { colors, scaleText } = theme;
+  const ui = useMemo(() => ({
+    content: styles.content, center: styles.center, row: styles.row,
+    fill: { flex: 1, backgroundColor: colors.background },
+    title: { fontFamily: "Poppins_700Bold", fontSize: scaleText(26), color: colors.heading, lineHeight: scaleText(34) },
+    heading: { fontFamily: "Poppins_600SemiBold", fontSize: scaleText(17), color: colors.heading, lineHeight: scaleText(25) },
+    text: { fontFamily: "Poppins_400Regular", fontSize: scaleText(14), color: colors.text, lineHeight: scaleText(22) },
+    muted: { fontFamily: "Poppins_400Regular", fontSize: scaleText(13), color: colors.muted, lineHeight: scaleText(21) },
+    label: { fontFamily: "Poppins_600SemiBold", fontSize: scaleText(13), color: colors.heading, lineHeight: scaleText(20) },
+    card: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 14, padding: 16, gap: 10 },
+  }), [colors, scaleText]);
+  return { ui, colors, scaleText };
+}
 
 export function Logo({ compact = false }: { compact?: boolean }) {
-  return <Image source={require("../assets/logo.png")} style={[ui.logo, compact && { width: 110, height: 36 }]} resizeMode="contain" accessibilityLabel="EntregaProva" />;
+  const { theme } = useAccessibility();
+  return <Image source={logo}
+    style={[styles.logo, compact && styles.compactLogo, theme.monochromeLogo && { tintColor: theme.colors.heading }]}
+    resizeMode="contain" accessible accessibilityLabel="EntregaProva" />;
 }
 
 export function Button({ label, onPress, secondary, disabled }: {
   label: string; onPress: () => void; secondary?: boolean; disabled?: boolean;
 }) {
+  const { ui, colors, scaleText } = useUi();
+  const [focused, setFocused] = useState(false);
+  const muted = Boolean(disabled);
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ disabled: Boolean(disabled) }} disabled={disabled}
-      onPress={onPress} style={({ pressed }) => [styles.button, secondary && styles.secondary, (disabled || pressed) && styles.disabled]}>
-      <Text style={[styles.buttonText, secondary && styles.secondaryText]}>{label}</Text>
+    <Pressable accessibilityRole="button" accessibilityState={{ disabled: muted }} disabled={disabled} onPress={onPress}
+      onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+      style={({ pressed }) => [styles.button, {
+        backgroundColor: muted ? colors.panel : secondary || pressed ? colors.accentTint : colors.accent,
+        borderColor: focused || pressed ? colors.focus : muted || secondary ? colors.controlLine : colors.accent,
+      }]}>
+      {({ pressed }) => <Text style={[ui.label, {
+        fontSize: scaleText(14), lineHeight: scaleText(21), textAlign: "center",
+        color: muted ? colors.muted : secondary || pressed ? colors.heading : colors.onAccent,
+      }]}>{label}</Text>}
     </Pressable>
   );
 }
 
-export function Field({ label, ...props }: TextInputProps & { label: string }) {
+export function Field({ label, style, onFocus, onBlur, ...props }: TextInputProps & { label: string }) {
+  const { ui, colors, scaleText } = useUi();
+  const [focused, setFocused] = useState(false);
   return (
     <View style={{ gap: 6 }}>
       <Text style={ui.label}>{label}</Text>
-      <TextInput {...props} accessibilityLabel={label} style={styles.input} placeholderTextColor={colors.muted} />
+      <TextInput {...props} accessibilityLabel={label} placeholderTextColor={colors.muted} cursorColor={colors.accent}
+        onFocus={event => { setFocused(true); onFocus?.(event); }}
+        onBlur={event => { setFocused(false); onBlur?.(event); }}
+        style={[styles.input, ui.text, {
+          backgroundColor: colors.surface, borderColor: focused ? colors.focus : colors.controlLine,
+          fontSize: scaleText(15), lineHeight: scaleText(22),
+        }, style]} />
     </View>
   );
 }
 
 export function ErrorBox({ children }: { children: ReactNode }) {
-  return <View style={styles.alert}><Text accessibilityRole="alert" style={[ui.text, { color: colors.red }]}>{children}</Text></View>;
+  const { ui, colors } = useUi();
+  return <View style={[styles.alert, { backgroundColor: colors.errorTint, borderColor: colors.error }]}>
+    <Text accessibilityRole="alert" style={[ui.text, { color: colors.error }]}>{children}</Text>
+  </View>;
 }
 
 export function Loading({ label }: { label: string }) {
-  return <View style={ui.center}><ActivityIndicator color={colors.blue} /><Text style={ui.muted}>{label}</Text></View>;
+  const { ui, colors } = useUi();
+  return <View style={ui.center}><ActivityIndicator color={colors.accent} /><Text style={ui.muted}>{label}</Text></View>;
 }

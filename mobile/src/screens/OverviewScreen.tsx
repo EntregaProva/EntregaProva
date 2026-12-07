@@ -4,12 +4,13 @@ import type { User } from "@firebase/auth";
 import { listDeliveries, messageFor, type Delivery } from "../api";
 import { deliveryTitle } from "../delivery-contract";
 import type { DriverTab } from "../driver-navigation";
-import { Button, colors, ErrorBox, Loading, ui } from "../ui";
-import { DeliveryStatusBadge } from "./DeliveriesScreen";
+import { Button, ErrorBox, Loading, useUi } from "../ui";
+import { DeliveryStatusBadge } from "../components/StatusBadge";
 
 export default function OverviewScreen({ user, onNavigate, onOpen }: {
   user: User; onNavigate: (tab: DriverTab) => void; onOpen: (delivery: Delivery) => void;
 }) {
+  const { ui, colors } = useUi();
   const [deliveries, setDeliveries] = useState<Delivery[] | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -34,7 +35,7 @@ export default function OverviewScreen({ user, onNavigate, onOpen }: {
 
   return (
     <ScrollView style={ui.fill} contentContainerStyle={ui.content}>
-      <View style={[ui.card, { backgroundColor: colors.pale }]}>
+      <View style={[ui.card, { backgroundColor: colors.accentTint }]}>
         <Text style={ui.label}>PAINEL DA OPERAÇÃO</Text>
         <Text accessibilityRole="header" style={ui.title}>{firstName ? `Olá, ${firstName}` : "Visão geral"}</Text>
         <Text style={ui.text}>Acompanhe cada entrega e encontre a próxima etapa da sua rotina.</Text>
@@ -55,7 +56,7 @@ export default function OverviewScreen({ user, onNavigate, onOpen }: {
         }} /></> : !deliveries ? <Loading label="Carregando suas entregas..." /> : null}
         {deliveries?.length === 0 ? <Text style={ui.muted}>Nenhuma entrega para mostrar.</Text> : null}
         {deliveries?.slice(0, 5).map(delivery => (
-          <Pressable key={delivery.id} accessibilityRole="button" onPress={() => onOpen(delivery)} style={styles.recent}>
+          <Pressable key={delivery.id} accessibilityRole="button" onPress={() => onOpen(delivery)} style={[styles.recent, { borderColor: colors.line }]}>
             <Text style={ui.label}>{deliveryTitle(delivery)}</Text>
             <Text style={ui.muted}>{delivery.destinatario || "Destinatário não informado"}</Text>
             <DeliveryStatusBadge status={delivery.status} />
@@ -76,5 +77,5 @@ export default function OverviewScreen({ user, onNavigate, onOpen }: {
 const styles = StyleSheet.create({
   metrics: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   metric: { flexBasis: "46%", flexGrow: 1 },
-  recent: { minHeight: 44, gap: 4, paddingVertical: 10, borderTopWidth: 1, borderColor: colors.line },
+  recent: { minHeight: 48, gap: 4, paddingVertical: 10, borderTopWidth: 1 },
 });
