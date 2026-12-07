@@ -7,11 +7,13 @@ import { captureExitActive, clearDraft, preparedDraft, readCaptureQueue, readDra
   type CaptureScope, type QueuedCapture } from "./capture-drafts";
 import { ApiError } from "./delivery-contract";
 import { attemptKey, nextCapture, retryDate } from "./proof-outbox";
+import { useProofFeedback } from "./use-proof-feedback";
 
 type View = { pending: number; blocked: number; running: boolean; confirmed: number; issue?: string };
 const initial: View = { pending: 0, blocked: 0, running: false, confirmed: 0 };
 
 export function useProofOutbox(user: User, scope: CaptureScope, paused: boolean) {
+  const feedback = useProofFeedback();
   const [view, setView] = useState(initial);
   const restart = useRef<() => void>(undefined);
 
@@ -50,6 +52,7 @@ export function useProofOutbox(user: User, scope: CaptureScope, paused: boolean)
         if (!currentFor(entry, signal)) return;
         clearDraft(scope, id);
         setView(previous => ({ ...previous, confirmed: previous.confirmed + 1 }));
+        feedback("sent");
       } catch (error: unknown) {
         const current = currentFor(entry, signal);
         if (!current) return;
@@ -60,6 +63,7 @@ export function useProofOutbox(user: User, scope: CaptureScope, paused: boolean)
           retryAt: retry ? retryDate(attempts, Date.now()) : undefined,
           lastError: retry ? undefined : messageFor(error),
         });
+        if (!retry) feedback("error");
       }
     }
 
@@ -107,7 +111,7 @@ export function useProofOutbox(user: User, scope: CaptureScope, paused: boolean)
       foreground.remove();
       clearInterval(timer);
     };
-  }, [paused, scope, user]);
+  }, [feedback, paused, scope, user]);
 
   return { ...view, retry: () => restart.current?.() };
 }

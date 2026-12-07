@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, BackHandler, Image, Linking, Platform, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { AppState, BackHandler, Image, Linking, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { launchImageLibraryAsync } from "expo-image-picker";
-import * as Haptics from "expo-haptics";
 import { randomUUID } from "expo-crypto";
 import type { User } from "@firebase/auth";
 import { messageFor, sendProof, sendStandaloneProof, type Delivery } from "../api";
@@ -10,6 +9,7 @@ import { ApiError, proofAttempt } from "../delivery-contract";
 import { discardPhoto, preparePhoto, readReceipt } from "../photo";
 import { captureDate, captureDateLabel, documentFields, standaloneAttempt, type StandaloneFields } from "../standalone-receipt";
 import { Button, ErrorBox, Field, Loading, useUi } from "../ui";
+import { useProofFeedback } from "../use-proof-feedback";
 import {
   clearDraft, keepPrepared, preparedDraft, readDraft, saveDraft, saveShot,
   type CaptureScope, type Draft, type Shot,
@@ -31,15 +31,14 @@ export default function CaptureScreen({ user, tenantId, delivery, onBack, onComp
     try { return readDraft(scope, id); } catch { return null; }
   });
   const [error, setError] = useState("");
-  const [haptics, setHaptics] = useState(false);
+  const feedback = useProofFeedback();
   const retake = useCallback(() => {
     try { clearDraft(scope, id); setDraft(null); }
-    catch { setError("Não foi possível substituir a foto guardada neste aparelho."); }
-  }, [id, scope]);
-
-  const notify = (type: Haptics.NotificationFeedbackType) => {
-    if (haptics) void Haptics.notificationAsync(type).catch(() => undefined);
-  };
+    catch {
+      setError("Não foi possível substituir a foto guardada neste aparelho.");
+      feedback("error");
+    }
+  }, [feedback, id, scope]);
 
   if (Platform.OS === "web") {
     return <View style={ui.center}><Text style={ui.heading}>Capturar comprovante</Text>
@@ -48,9 +47,9 @@ export default function CaptureScreen({ user, tenantId, delivery, onBack, onComp
   }
   if (draft) {
     return <ReviewShot key={draft.shot.uri} scope={scope} draft={draft} user={user} tenantId={tenantId} delivery={delivery}
-      onBack={onBack} onRetake={retake} onComplete={onComplete} captureError={error} notify={notify} />;
+      onBack={onBack} onRetake={retake} onComplete={onComplete} captureError={error} />;
   }
-  return <TakePicture onBack={onBack} allowScan={!id} captureError={error} haptics={haptics} setHaptics={setHaptics}
+  return <TakePicture onBack={onBack} allowScan={!id} captureError={error}
     onPicture={(shot, document) => {
       setError("");
       try {
@@ -58,23 +57,26 @@ export default function CaptureScreen({ user, tenantId, delivery, onBack, onComp
         const data = { shot: stored, document, receiver: "", recipient: "", date: captureDateLabel(new Date(shot.capturedAt)), pending: false };
         saveDraft(scope, id, data);
         setDraft(data);
-        notify(Haptics.NotificationFeedbackType.Success);
+        feedback("captured");
       } catch (cause: unknown) {
         setError(cause instanceof Error && cause.message === "A foto deve ter até 25 MB." ? cause.message :
           "Não foi possível guardar a foto neste aparelho. Verifique o espaço e tente novamente.");
+        feedback("error");
       } finally {
         discardPhoto(shot.uri);
       }
     }} />;
 }
 
-function TakePicture({ onBack, onPicture, allowScan, captureError, haptics, setHaptics }: {
+function TakePicture({ onBack, onPicture, allowScan, captureError }: {
   onBack: () => void; onPicture: (shot: Shot, document: string) => void; allowScan: boolean;
-  captureError: string; haptics: boolean; setHaptics: (value: boolean) => void;
+  captureError: string;
 }) {
   const { ui, colors } = useUi();
+  const feedback = useProofFeedback();
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const ref = useRef<CameraView>(null);
+  const cameraSignaled = useRef(false);
   const [ready, setReady] = useState(false);
   const [taking, setTaking] = useState(false);
   const [error, setError] = useState("");
@@ -92,11 +94,14 @@ function TakePicture({ onBack, onPicture, allowScan, captureError, haptics, setH
     if (permission?.canAskAgain !== false || permission.granted) return;
     const subscription = AppState.addEventListener("change", state => {
       if (state === "active") void getPermission().catch(() => {
-        if (active.current) setError("Não foi possível conferir a permissão da câmera.");
+        if (active.current) {
+          setError("Não foi possível conferir a permissão da câmera.");
+          feedback("error");
+        }
       });
     });
     return () => subscription.remove();
-  }, [getPermission, permission]);
+  }, [feedback, getPermission, permission]);
 
   useEffect(() => {
     const handler = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -105,6 +110,21 @@ function TakePicture({ onBack, onPicture, allowScan, captureError, haptics, setH
     });
     return () => handler.remove();
   }, [onBack]);
+
+  async function openCameraPermission() {
+    try {
+      if (permission?.canAskAgain) {
+        const result = await requestPermission();
+        if (active.current && !result.granted) feedback("error");
+      } else {
+        await Linking.openSettings();
+      }
+    } catch {
+      if (!active.current) return;
+      setError("Não foi possível abrir as permissões da câmera.");
+      feedback("error");
+    }
+  }
 
   async function takePicture() {
     if (!ref.current || !ready || inFlight.current) return;
@@ -118,7 +138,10 @@ function TakePicture({ onBack, onPicture, allowScan, captureError, haptics, setH
       if (active.current) onPicture({ ...photo, capturedAt }, document);
       else discardPhoto(photo.uri);
     } catch {
-      if (active.current) setError("Não foi possível tirar a foto. Tente novamente.");
+      if (active.current) {
+        setError("Não foi possível tirar a foto. Tente novamente.");
+        feedback("error");
+      }
     } finally {
       inFlight.current = false;
       if (active.current) setTaking(false);
@@ -136,7 +159,10 @@ function TakePicture({ onBack, onPicture, allowScan, captureError, haptics, setH
       if (!asset || !active.current) return;
       onPicture({ uri: asset.uri, width: asset.width, height: asset.height, capturedAt: new Date().toISOString() }, document);
     } catch {
-      if (active.current) setError("Não foi possível abrir a galeria. Tente novamente.");
+      if (active.current) {
+        setError("Não foi possível abrir a galeria. Tente novamente.");
+        feedback("error");
+      }
     } finally {
       inFlight.current = false;
       if (active.current) setTaking(false);
@@ -152,10 +178,8 @@ function TakePicture({ onBack, onPicture, allowScan, captureError, haptics, setH
         <Text accessibilityRole="header" style={ui.heading}>Acesso à câmera</Text>
         <Text style={ui.muted}>Permita que o EntregaProva fotografe o canhoto.</Text>
         {guidance ? <ErrorBox>{guidance}</ErrorBox> : null}
-        <Button label={permission.canAskAgain ? "Permitir acesso" : "Abrir configurações"} onPress={() => {
-          const action = permission.canAskAgain ? requestPermission() : Linking.openSettings();
-          void action.catch(() => setError("Não foi possível abrir as permissões da câmera."));
-        }} />
+        <Button label={permission.canAskAgain ? "Permitir acesso" : "Abrir configurações"}
+          onPress={() => void openCameraPermission()} />
         {gallery}
         <Button label="Voltar" secondary onPress={onBack} />
       </ScrollView>
@@ -176,11 +200,18 @@ function TakePicture({ onBack, onPicture, allowScan, captureError, haptics, setH
             if (!key) return;
             setDocument(key);
             setScan(false);
-            if (haptics) void Haptics.selectionAsync().catch(() => undefined);
+            feedback("scan");
           } : undefined}
-          onCameraReady={() => setReady(true)} onMountError={() => {
+          onCameraReady={() => {
+            setReady(true);
+            if (cameraSignaled.current) return;
+            cameraSignaled.current = true;
+            feedback("camera");
+          }} onMountError={() => {
+            cameraSignaled.current = false;
             setReady(false);
             setError("A câmera está indisponível. Volte e abra a captura novamente.");
+            feedback("error");
           }} />
         <View pointerEvents="none" style={[styles.guide, { borderColor: colors.guide }]} />
       </View>
@@ -192,19 +223,17 @@ function TakePicture({ onBack, onPicture, allowScan, captureError, haptics, setH
         {gallery}
         {allowScan && <Button label={scan ? "Cancelar leitura da chave" : "Ler chave da NF-e"} disabled={!ready || taking}
           onPress={() => setScan(current => !current)} secondary />}
-        <View style={ui.row}><Text style={ui.text}>Vibração na captura</Text>
-          <Switch accessibilityLabel="Vibração na captura" value={haptics} onValueChange={setHaptics} /></View>
         <Button label="Voltar" secondary onPress={onBack} disabled={taking} />
       </View>
     </ScrollView>
   );
 }
 
-function ReviewShot({ scope, draft, user, delivery, onBack, onRetake, onComplete, captureError, notify }: CaptureProps & {
+function ReviewShot({ scope, draft, user, delivery, onBack, onRetake, onComplete, captureError }: CaptureProps & {
   scope: CaptureScope; draft: Draft; onRetake: () => void; captureError: string;
-  notify: (type: Haptics.NotificationFeedbackType) => void;
 }) {
   const { ui, colors } = useUi();
+  const feedback = useProofFeedback();
   const { shot } = draft;
   const id = delivery?.id;
   const [receiver, setReceiver] = useState(draft.receiver);
@@ -284,6 +313,7 @@ function ReviewShot({ scope, draft, user, delivery, onBack, onRetake, onComplete
       }
     } catch (cause: unknown) {
       setError(cause instanceof Error && cause.message.startsWith("A foto ainda") ? cause.message : "Não foi possível preparar a foto. Tire outra foto.");
+      feedback("error");
       setBusy(false);
       inFlight.current = false;
       return;
@@ -308,7 +338,7 @@ function ReviewShot({ scope, draft, user, delivery, onBack, onRetake, onComplete
       }
       clearDraft(scope, id);
       confirmed.current = true;
-      notify(Haptics.NotificationFeedbackType.Success);
+      feedback("sent");
       onComplete(created);
     } catch (cause: unknown) {
       const retry = !(cause instanceof ApiError) || cause.retrySameProof;
@@ -318,7 +348,7 @@ function ReviewShot({ scope, draft, user, delivery, onBack, onRetake, onComplete
       }
       setRetrySameProof(retry);
       setError(retry ? "O canhoto ficou guardado. Volte ao painel para o aplicativo tentar enviar quando a conexão voltar." : messageFor(cause));
-      notify(Haptics.NotificationFeedbackType.Error);
+      if (!retry) feedback("error");
     } finally {
       inFlight.current = false;
       setBusy(false);

@@ -51,6 +51,7 @@
         "expo-camera",
         {
           "cameraPermission": "Fotografe o canhoto e leia a chave da nota fiscal para comprovar a entrega.",
+          "microphonePermission": false,
           "recordAudioAndroid": false
         }
       ],
@@ -62,6 +63,11 @@
       }],
       "expo-font",
       "expo-status-bar",
+      ["expo-audio", {
+        "microphonePermission": false,
+        "recordAudioAndroid": false,
+        "enableBackgroundPlayback": false
+      }],
       "expo-secure-store"
     ]
   }

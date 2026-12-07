@@ -8,6 +8,7 @@ type AccessibilityTarget = ComponentRef<typeof View>;
 
 type Context = {
   preferences: DisplayPreferences;
+  readPreferences: () => DisplayPreferences;
   change: (patch: Partial<DisplayPreferences>) => void;
   theme: AccessibilityTheme;
   ready: boolean;
@@ -93,6 +94,7 @@ export function AccessibilityProvider({ children }: { children: ReactNode }) {
     return () => { active = false; };
   }, []);
 
+  const readPreferences = useCallback(() => current.current, []);
   const change = useCallback((patch: Partial<DisplayPreferences>) => {
     const value = { ...current.current, ...patch };
     current.current = value;
@@ -114,8 +116,8 @@ export function AccessibilityProvider({ children }: { children: ReactNode }) {
     else AccessibilityInfo.sendAccessibilityEvent(source, "focus");
   }, []);
   const value = useMemo(() => ({
-    preferences, change, theme, ready, reduceMotion, settingsOpen, openSettings, closeSettings, restoreSettingsFocus,
-  }), [preferences, change, theme, ready, reduceMotion, settingsOpen, openSettings, closeSettings, restoreSettingsFocus]);
+    preferences, readPreferences, change, theme, ready, reduceMotion, settingsOpen, openSettings, closeSettings, restoreSettingsFocus,
+  }), [preferences, readPreferences, change, theme, ready, reduceMotion, settingsOpen, openSettings, closeSettings, restoreSettingsFocus]);
 
   return <AccessibilityContext.Provider value={value}>{children}</AccessibilityContext.Provider>;
 }
